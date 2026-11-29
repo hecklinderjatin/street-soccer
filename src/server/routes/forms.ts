@@ -7,9 +7,12 @@ import {
   CHALLENGE_FORM,
   FREE_KICK_MODE_FORM,
   freeKickModeForm,
+  TOURNAMENT_MODE_FORM,
+  tournamentModeForm,
   DAILY_MODE_FORM,
   dailyModeForm,
   challengeFormFor,
+  parseFreeKickFormMode,
   challengeFormData,
   readChallenge,
   readPostFlair,
@@ -83,6 +86,13 @@ forms.post('/match-type', async (c) => {
     const type = parsePostType(values.matchType?.[0]);
     if (!type)
       return c.json<UiResponse>({ showToast: 'Choose a valid match type' });
+    if (type === 'tournament')
+      return c.json<UiResponse>({
+        showForm: {
+          name: TOURNAMENT_MODE_FORM,
+          form: tournamentModeForm,
+        },
+      });
     if (type === 'freekick')
       return c.json<UiResponse>({
         showForm: { name: FREE_KICK_MODE_FORM, form: freeKickModeForm },
@@ -117,8 +127,8 @@ forms.post('/freekick-mode', async (c) => {
         showToast: 'Only moderators can create matches',
       });
     const values = await c.req.json<ChallengeValues>();
-    const mode = values.fkMode?.[0];
-    if (mode !== 'challenge' && mode !== 'infinity')
+    const mode = parseFreeKickFormMode(values.fkMode?.[0]);
+    if (!mode)
       return c.json<UiResponse>({ showToast: 'Choose a Free Kick mode' });
     return c.json<UiResponse>({
       showForm: {
@@ -139,6 +149,37 @@ forms.post('/freekick-mode', async (c) => {
   } catch {
     return c.json<UiResponse>(
       { showToast: 'Could not open the Free Kick form' },
+      400
+    );
+  }
+});
+
+forms.post('/tournament-mode', async (c) => {
+  try {
+    if (!(await isModerator()))
+      return c.json<UiResponse>({
+        showToast: 'Only moderators can create matches',
+      });
+    const values = await c.req.json<ChallengeValues>();
+    if (values.tournamentMode?.[0] !== 'penalty')
+      return c.json<UiResponse>({ showToast: 'Choose a Tournament mode' });
+    return c.json<UiResponse>({
+      showForm: {
+        name: CHALLENGE_FORM,
+        form: challengeFormFor(
+          'tournament',
+          undefined,
+          await loadPostFlairs()
+        ),
+        data: challengeFormData({
+          matchType: ['tournament'],
+          title: 'Street Soccer Penalty Tournament',
+        }),
+      },
+    });
+  } catch {
+    return c.json<UiResponse>(
+      { showToast: 'Could not open the Tournament form' },
       400
     );
   }
@@ -198,7 +239,7 @@ forms.post('/challenge-submit', async (c) => {
               parsePostType(values.matchType?.[0]) ?? 'daily',
               parseDailyMode(values.dailyMode?.[0]),
               flairs,
-              values.fkMode?.[0] === 'infinity' ? 'infinity' : 'challenge'
+              parseFreeKickFormMode(values.fkMode?.[0]) ?? 'challenge'
             ),
             data: challengeFormData({
               ...values,

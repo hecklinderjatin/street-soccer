@@ -124,8 +124,15 @@ export class ResultFx {
         ? 2
         : Math.floor(clamp01(age / 0.5) * 3)
       : 0;
-    const text = this.goal ? `G${'O'.repeat(1 + extra)}AL!` : this.text;
-    const longest = this.goal ? 8 : text.length;
+    // A penalty save stretches its own word; a computer miss keeps its title.
+    const saved = this.text === 'SAVED!';
+    const own = !this.goal || this.text === 'THEY MISSED';
+    const text = own
+      ? this.text
+      : saved
+        ? `SAVE${'D'.repeat(1 + extra)}!`
+        : `G${'O'.repeat(1 + extra)}AL!`;
+    const longest = own ? text.length : saved ? 9 : 8;
     const size = Math.max(
       4,
       Math.min(8, Math.floor((width - 64) / (longest * CELL)))

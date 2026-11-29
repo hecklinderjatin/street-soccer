@@ -27,6 +27,9 @@ const outcome = (s: MatchStats) =>
 const capital = (s: string) => s.charAt(0) + s.slice(1).toLowerCase();
 
 export function statsLine(stats: MatchStats, config: MatchConfig | null) {
+  // Solo: no teams, AI, passes or tackles to report.
+  if (stats.dailyMode === 'target')
+    return `⚽ **${DAILY_LABEL.target} · ${resultLabel(stats)}**`;
   const teams = config ? `${config.home.name} vs ${config.away.name}, ` : '';
   return (
     `⚽ **${outcome(stats)} ${stats.dailyMode ? `${DAILY_LABEL[stats.dailyMode]} · ${resultLabel(stats)}` : `${stats.goalsFor}-${stats.goalsAgainst}`}** ` +

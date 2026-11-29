@@ -1,6 +1,10 @@
 import { saveFinisher } from './finishBoard';
 import type { MatchConfig } from '../../shared/types';
-import { resultRankScore, rankSurvivalFinishers } from '../../shared/dailyMode';
+import {
+  isRaceMode,
+  resultRankScore,
+  rankSurvivalFinishers,
+} from '../../shared/dailyMode';
 import { rankSpeeds, saveSpeed, speedKey } from './speedBoard';
 import { gamesDeletedKey } from './gamesPlayed';
 import { redis } from '@devvit/web/server';
@@ -79,7 +83,7 @@ export async function saveResult(
       console.warn('Speed record unavailable; retaining match result:', error);
     }
   }
-  if (stats.dailyMode === 'survival') {
+  if (isRaceMode(stats.dailyMode)) {
     await saveFinisher(redis, board, username, stats, boardExpiry(day), [
       `privacy:deleting:${username}`,
       gamesDeletedKey(postId),
@@ -116,7 +120,7 @@ export async function dailyLeaders(
   const count = Number.isFinite(limit)
     ? Math.max(1, Math.min(25, Math.floor(limit)))
     : TOP;
-  if (config?.dailyMode === 'survival') {
+  if (isRaceMode(config?.dailyMode)) {
     const rows: { username: string; stats: MatchStats }[] = [];
     for (const day of windowDays()) {
       const [entries, values] = await Promise.all([

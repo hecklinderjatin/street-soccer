@@ -212,6 +212,21 @@ check(
   }
 );
 
+check('switch: two outfielders can be switched between however fast it is pressed', () => {
+  const a = player({ x: 700, y: 650 });
+  const b2 = player({ x: 500, y: 650 });
+  const b = ball({ x: 45, y: 650 });
+  let controlled = a;
+  let cycle = { players: [a].slice(1), index: 0, lastAt: -Infinity };
+  for (let press = 0; press < 6; press++) {
+    const time = 10 + press * 0.2; // each press is inside the cycle window
+    const next = nextSwitchSelection([a, b2], controlled, b, null, cycle, time);
+    assert.equal(next.target, controlled === a ? b2 : a);
+    controlled = next.target ?? controlled;
+    cycle = { players: next.players, index: next.index, lastAt: time };
+  }
+});
+
 check(
   'switch preview: read-only selection matches fresh, cycling and expired presses',
   () => {

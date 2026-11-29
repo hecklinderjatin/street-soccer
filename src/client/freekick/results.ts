@@ -7,7 +7,11 @@ import {
 } from '@devvit/web/client';
 import { finishTime, type FreeKickStats } from '../../shared/freeKick';
 import type { FreeKickChallengeConfig } from '../../shared/freeKickChallenge';
-import { endlessFreeKick, infinitySkill } from '../../shared/freeKickChallenge';
+import {
+  endlessFreeKick,
+  infinitySkill,
+  shrinkLabel,
+} from '../../shared/freeKickChallenge';
 import { DIFFICULTY_LABEL } from '../../shared/types';
 import { casualButton, casualScreen } from '../ui/casualScreen';
 import { css, PAL } from '../ui/palette';
@@ -25,7 +29,10 @@ export function freeKickResults(
   challenge: { won: boolean; config: FreeKickChallengeConfig }
 ) {
   const custom = challenge.config.mode === 'custom';
-  const infinity = endlessFreeKick(challenge.config);
+  const infinity = endlessFreeKick(challenge.config); // endless: Shrink too
+  const shrink = challenge.config.mode === 'shrink';
+  const penalty = challenge.config.mode === 'penalty';
+  const shootoutLine = `${stats.goals} - ${stats.conceded ?? 0}`;
   const goalLine = infinity
     ? String(stats.goals)
     : `${stats.goals}/${challenge.config.goals}`;
@@ -36,11 +43,21 @@ export function freeKickResults(
         : 'MISSED'
       : infinity
         ? 'RUN COMPLETE'
+        : penalty
+          ? challenge.won
+            ? 'YOU WIN!'
+            : 'YOU LOSE'
         : challenge.won
           ? 'CHALLENGE COMPLETE'
           : 'CHALLENGE FAILED',
     custom
       ? `${stats.shots} ${stats.shots === 1 ? 'ATTEMPT' : 'ATTEMPTS'} · ${challenge.config.distanceM} M · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`
+      : penalty
+        ? `PENALTY SHOOTOUT · ${challenge.config.goals} EACH · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`
+      : challenge.config.mode === 'target'
+        ? `${stats.goals} TARGETS HIT · ${challenge.config.lives} LIVES`
+      : shrink
+        ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${shrinkLabel(stats.goals)}`
       : infinity
         ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${infinitySkill(stats.goals)}`
         : `${challenge.config.goals} GOALS · ${challenge.config.lives} ${challenge.config.lives === 1 ? 'LIFE' : 'LIVES'} · ${challenge.config.distanceM} M · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`,
@@ -69,6 +86,12 @@ export function freeKickResults(
   const over = document.createElement('span');
   over.textContent = custom
     ? 'PLAYGROUND'
+    : penalty
+      ? 'PENALTY'
+    : challenge.config.mode === 'target'
+      ? 'TARGET'
+    : shrink
+      ? 'SHRINK'
     : infinity
       ? 'INFINITY'
       : 'CHALLENGE';
@@ -88,10 +111,17 @@ export function freeKickResults(
   scoreboard.className = 'fk-results-scoreboard';
   const label = document.createElement('span');
   label.className = 'results-team-name';
-  label.textContent = custom ? 'FINISH TIME' : 'POINTS';
+  label.textContent = custom
+    ? 'FINISH TIME'
+    : penalty
+      ? 'YOU - THEM'
+      : 'POINTS';
   const points = document.createElement('strong');
   points.className = 'results-goals';
-  pixelLabel(points, custom ? '—' : stats.score.toLocaleString());
+  pixelLabel(
+    points,
+    custom ? '—' : penalty ? shootoutLine : stats.score.toLocaleString()
+  );
   scoreboard.append(points, label);
   hero.append(outcome, scoreboard);
   summary.append(hero);
@@ -102,14 +132,23 @@ export function freeKickResults(
   const finishing = stats.goals - xg;
   const tiles = document.createElement('div');
   tiles.className = 'results-stats';
-  for (const [caption, value] of [
-    ['GOALS', goalLine],
-    ['XG', xg.toFixed(1)],
-    ['FINISHING', `${finishing >= 0 ? '+' : ''}${finishing.toFixed(1)}`],
-    ['GREAT SAVES', String(stats.greatSaves)],
-    ['BEST STREAK', String(stats.bestStreak)],
-    ['LEVEL', String(stats.level)],
-  ]) {
+  const entries = penalty
+    ? [
+        ['SCORED', `${stats.goals}/${stats.shots}`],
+        ['SAVES', String(stats.greatSaves)],
+        ['CONCEDED', `${stats.conceded ?? 0}/${stats.faced ?? 0}`],
+        ['BEST STREAK', String(stats.bestStreak)],
+        ['TOP SPEED', `${stats.fastestGoalKmh} KM/H`],
+      ]
+    : [
+        ['GOALS', goalLine],
+        ['XG', xg.toFixed(1)],
+        ['FINISHING', `${finishing >= 0 ? '+' : ''}${finishing.toFixed(1)}`],
+        ['GREAT SAVES', String(stats.greatSaves)],
+        ['BEST STREAK', String(stats.bestStreak)],
+        ['LEVEL', String(stats.level)],
+      ];
+  for (const [caption, value] of entries) {
     // A challenge has no great saves (every miss costs a life).
     const tileCaption = caption === 'GREAT SAVES' ? 'SHOTS' : caption;
     const tileValue = caption === 'GREAT SAVES' ? String(stats.shots) : value;
@@ -241,8 +280,10 @@ export function freeKickResults(
       saved = true;
       if (!sharing && !posted) post.disabled = false;
       status.textContent =
-        challenge.config.mode !== 'infinity' && !challenge.won
-          ? 'Run saved. Only completed challenges rank on the leaderboard.'
+        !infinity && !challenge.won
+          ? penalty
+            ? 'Run saved. Only wins rank on the leaderboard.'
+            : 'Run saved. Only completed challenges rank on the leaderboard.'
           : custom
             ? 'Run saved. Replay to improve your finish time or goal speed.'
             : 'Run saved. Leaderboards updated.';

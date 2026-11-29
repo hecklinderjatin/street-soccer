@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { survivalReceiptMinimum } from '../../shared/dailyMode';
+import { raceReceiptMinimum } from '../../shared/dailyMode';
 import {
   beginGame,
   finishGame,
@@ -190,9 +190,8 @@ api.post('/result', async (c) => {
       username &&
       (await takeCooldown(
         resultCooldownKey(postId, username),
-        config?.dailyMode === 'survival'
-          ? survivalReceiptMinimum(config)
-          : matchLengthSec(config) * 0.8
+        (config ? raceReceiptMinimum(config) : null) ??
+          matchLengthSec(config) * 0.8
       ))
     )
       await saveResult(postId, username, stats, config !== null);

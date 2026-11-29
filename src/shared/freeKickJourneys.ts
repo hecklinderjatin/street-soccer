@@ -1,5 +1,5 @@
 import {
-  endlessFreeKick,
+  endlessJourney,
   type FreeKickChallengeConfig,
 } from './freeKickChallenge';
 import type { JourneySettings, JourneyResult } from './journeys';
@@ -13,9 +13,10 @@ export function freeKickJourneySettings(
   return {
     mode: practice
       ? 'freekick-practice'
-      : endlessFreeKick(config) // (Playground posts report as one-goal Challenges)
-        ? 'freekick-infinity'
-        : 'freekick-challenge',
+      : // (Playground posts report as one-goal Challenges)
+        config.mode === 'penalty'
+        ? 'freekick-penalty'
+        : (endlessJourney(config) ?? 'freekick-challenge'),
     difficulty: config.difficulty,
     durationSec: 0,
     rematch,
@@ -32,18 +33,20 @@ export function freeKickJourneyResult(
   points: number,
   elapsed: number,
   quit: boolean,
-  infinity = false
+  // The post's endless mode, if it has one.
+  endless?: ReturnType<typeof endlessJourney>,
+  penalty = false
 ): JourneyResult {
   return {
     mode: practice
       ? 'freekick-practice'
-      : infinity
-        ? 'freekick-infinity'
-        : 'freekick-challenge',
+      : penalty
+        ? 'freekick-penalty'
+        : (endless ?? 'freekick-challenge'),
     outcome:
       quit || practice
         ? 'quit'
-        : infinity
+        : endless
           ? 'completed'
           : won
             ? 'cleared'

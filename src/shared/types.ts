@@ -77,7 +77,8 @@ export type TeamSetup = {
   formation: FormationName;
 };
 
-export type DailyMode = 'comeback' | 'hold-lead' | 'survival' | 'chaos';
+export type DailyMode =
+  'comeback' | 'hold-lead' | 'survival' | 'chaos' | 'turndown' | 'target';
 
 export type MatchConfig = {
   chaosEffect?: ChaosEffect;

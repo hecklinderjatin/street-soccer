@@ -169,6 +169,7 @@ export const PASS = {
   arriveSpeed: 360, // a pass is struck so it still rolls at about this speed on arrival (was 170: slow passes were cut out; 230 -> 360, user: tap passes felt slow) ...
   minSpeed: 420, // ... clamped to this range (was 300)
   maxSpeed: 1200, // (was 1100)
+  keeperMaxSpeed: 1900, // a pass back to our keeper may be struck harder, to reach it from the centre spot
   // Target: the NEAREST teammate inside a narrow cone around the stick; if
   // nobody is in it the cone widens step by step (then the whole circle).
   coneStepsDeg: [60, 110, 180, 360], // full cone widths tried in order
@@ -919,6 +920,8 @@ export const GOAL_FEEDBACK = {
 } as const;
 
 export const DAILY = {
+  turndownCapSec: 300, // Turndown ends here at the latest; more players left wins
+  turndownGoals: 4, // each goal removes an outfielder: the 4th leaves only the keeper
   maxSurvivalGoals: 15, // creator target range: 1..15
   maxSurvivalConceded: 10, // creator limit range: 1..10
   survivalCapSec: 300, // new Survival posts have a five-minute cap
@@ -928,6 +931,29 @@ export const DAILY = {
   tacticSwitchSec: 2, // settle a live tactical change before applying it
   lateShare: 0.25, // last quarter of Shield: chasing CPU goes all-out
   earlyFinishMinSec: 12, // minimal real-time receipt/cooldown for Survival runs
+} as const;
+
+// Target Practice: one player and a ball, targets on the far wall.
+export const TARGET = {
+  firstRadius: 56, // the first targets, world px ...
+  radiusStep: 7, // ... this much smaller ...
+  hitsPerSize: 3, // ... every this many hits ...
+  minRadius: 28, // ... down to this
+  floorGap: 14, // clear wall under a target, above what a rolling ball touches
+  maxZ: 112, // highest target centre (a well-struck shot's reach)
+  edgeShare: 0.16, // no target this share of the wall's length from either end
+  minStepX: 330, // each target at least this far along the wall from the last ...
+  maxStepX: 1320, // ... and at most this far: half the pitch length
+  staminaRegen: 2, // stamina refills this many times faster than in a match
+  grazeShare: 0.5, // share of the ball's radius that may clip the rim and count
+  startY: 640, // the player starts this far out from the wall
+  cameraY: 480, // the camera keeps this close to the wall ...
+  cameraBehind: 520, // ... until the player is this much further out
+  cameraReachX: 520, // it leans toward the target, keeping the player this near the centre
+  demoShotY: 400, // the preview's player shoots from this far out ...
+  demoRunUp: 120, // ... after lining up this much further back ...
+  demoPace: 0.4, // ... and walking in at this much stick ...
+  demoCharge: 0.45, // ... with this much power
 } as const;
 
 export const CHAOS = {
@@ -981,8 +1007,8 @@ export const FREE_KICK = {
   // Keeper: stands in the part of the goal the wall leaves open.
   keeperLineOff: 20, // in front of the goal line
   keeperWallShade: [0.12, 0.4], // shifts this share of the open part toward the wall (level 1, top level)
-  keeperReactSec: [0.34, 0.2], // needs this much clear sight to read the shot (level 1, top level)
-  keeperReactJitter: 0.04, // +- random per kick
+  keeperReactSec: [0.21, 0.15], // needs this much clear sight to read the shot (level 1, top level)
+  keeperReactJitter: 0.027, // +- random per kick
   keeperEyeHeight: 92, // sight line origin above the pitch
   keeperNearPostBias: 0.75, // extra weight for the exposed near side, scaled by shot angle
   keeperFullShadeShare: 0.5, // shadow width needed for the full shade, as a share of goal half-width
@@ -990,15 +1016,15 @@ export const FREE_KICK = {
   keeperStanceLimit: 0.82, // maximum starting offset from the middle, as a share of the half-width
   keeperGuessMin: 0.25, // minimum probability of guessing either corner
   keeperShuffleSpeed: 140, // after reacting it side-steps toward the ball's line ...
-  keeperCommitSec: 0.42, // ... and commits to a save when the ball is this far away in time
+  keeperCommitSec: 0.26, // ... and commits to a save when the ball is this far away in time
   keeperReadNoise: [28, 8], // px its read of the crossing point can be off (level 1, top level)
   keeperDiveReach: [118, 160], // farthest hands reach from its spot in a full dive
-  keeperDiveSec: 0.5, // a full dive, take-off to landing
+  keeperDiveSec: [0.36, 0.3], // a full dive, take-off to landing (level 1, top level)
   keeperHandExtendShare: 0.625, // share of dive time at which the hands are fully extended
   keeperHandReach: 52, // hands beyond the body at full stretch
   keeperStandReach: 40, // ball centre this close sideways is saved standing ...
   keeperStandReachZ: 112, // ... up to this high
-  keeperJumpSec: 0.5, // jump save airtime
+  keeperJumpSec: 0.33, // jump save airtime
   keeperJumpReachZ: 142, // highest ball centre at the top of a jump
   keeperDiveTopZ: [118, 84], // highest ball centre a dive reaches, at take-off -> full stretch
   keeperParryKeep: 0.25, // speed kept on a parry
@@ -1008,7 +1034,7 @@ export const FREE_KICK = {
   keeperGuessChance: [0.1, 0.3], // chance it guesses a corner at the strike (unseen) ...
   keeperGuessSec: 0.08, // ... starting this soon ...
   keeperGuessSpeed: 230, // ... moving this fast toward it ...
-  keeperGuessReadDelay: 0.1, // ... and reading the real shot this much later
+  keeperGuessReadDelay: 0.067, // ... and reading the real shot this much later
   keeperCurlRead: [0, 0.6], // share of curl and dip it allows for in its read (level 1, top level)
   // Swipe (logical px of the portrait canvas).
   swipeMinPx: 70, // shorter (or not upward) is not a shot
@@ -1019,10 +1045,10 @@ export const FREE_KICK = {
   aimHeight: 0.55, // the swipe aims at the goal line this share of the bar height up
   // Strike, by slider power 0..1 and contact point on the ball.
   defaultPower: 0.65, // starting slider setting on a fresh kick
-  speedMin: 800, // horizontal launch speed px/s from rangeDistance ...
-  speedMax: 1100, // ... base horizontal speed at full power ...
+  speedMin: 1200, // horizontal launch speed px/s from rangeDistance ...
+  speedMax: 1650, // ... base horizontal speed at full power ...
   speedBoostStart: 0.9, // preserve the usual pace through 90% power
-  speedBoost: 186, // extra speed at 100%, for 135 km/h at maxDistance with centre contact
+  speedBoost: 279, // extra speed at 100% with centre contact
   speedBoostContactRadius: 0.5, // the extra pace fades out toward chip and curl contact
   rangeDistance: 620,
   rangeExp: 0.6, // ... times (distance / rangeDistance) ^ this (longer kicks are struck harder)
@@ -1034,7 +1060,7 @@ export const FREE_KICK = {
   dipMax: 0.6, // topspin at full power: extra gravity share on the way down
   curlMax: 1.2, // rad/s sidespin at either side of the ball
   // Flight.
-  gravity: 1400, // px/s^2 (as the match)
+  gravity: 1260, // px/s^2 (90% of the match's, user request)
   airDrag: 0.62, // velocity kept per second in the air
   spinDecay: 0.6, // spin kept per second
   bounce: 0.45, // vertical speed kept on a bounce
@@ -1114,15 +1140,57 @@ export const FREE_KICK = {
   // ...) moves the spot further and wider, makes the wall likelier to jump
   // and the keeper quicker, up to infinityMaxTier.
   infinityMaxTier: 10,
+  shrinkPracticeGoals: [0, 3, 6, 9], // Shrink kicks Practice can load
   infinityPracticeGoals: [0, 4, 8, 12, 16, 20, 24, 30, 36], // Practice can load the Infinity kick after this many goals
   infinityTierDistanceM: 0.5, // furthest spot: 30 m at Pro, 35 m at the top tier
   infinityTierAngleDeg: 0.6, // extra angle either side per tier
   infinityTierJumpChance: 0.03, // wall jump chance per tier (0.6 at level 10)
-  infinityTierReactSec: 0.008, // keeper reacts this much sooner per tier (0.2 s at level 10)
+  infinityTierReactSec: 0.005, // keeper reacts this much sooner per tier (0.15 s at level 10)
   infinityTierReadNoise: 0.5, // and misreads this many px less per tier (8 at level 10)
   challengeMaxLives: 10, // most lives a post can give
   challengeMaxGoals: 20, // most goals a post can ask for
   challengeDistanceChoicesM: [20, 25, 30, 35], // the post's shot distance, metres from goal ...
+  penaltyTurns: { default: 5, max: 10 }, // Penalty: kicks each before sudden death
+  penaltySpotPx: 360, // the penalty spot, 15 m from the goal line (user, 2026-11-29)
+  penaltyReadySec: 1.2, // pause before the computer starts its run-up
+  penaltyHintTruth: { noob: 0.95, easy: 0.85, normal: 0.75, hard: 0.65, pro: 0.55 }, // chance the hint is honest
+  // Saving is at full speed. A swipe from about 0.18 s before the strike
+  // to 0.35 s after it is on time.
+  penaltyEarlySec: 0.3, // a dive begun longer before the strike is too early: the ball goes the other way
+  penaltySwipeGraceSec: 0.12, // a dive counts from this long before the finger lifts (the swipe takes time)
+  penaltyLateSec: 0.23, // a dive begun later than this after the strike is called too late
+  penaltySpread: { noob: [0.25, 0.7], easy: [0.35, 0.75], normal: [0.45, 0.82], hard: [0.55, 0.86], pro: [0.65, 0.9] }, // how far toward a post the computer aims (share of half the goal)
+  penaltyMiss: { noob: 0.18, easy: 0.12, normal: 0.08, hard: 0.05, pro: 0.03 }, // chance it misses the goal
+  penaltyCentreChance: 0.15, // chance it goes down the middle
+  penaltyHeight: [14, 100], // the height it aims at (world px)
+  penaltyPower: [0.35, 0.7], // its shot power
+  penaltyKeeperRead: { noob: 0.04, easy: 0.1, normal: 0.18, hard: 0.28, pro: 0.34 }, // chance the computer's keeper reads your shot
+  penaltyKeeperDelaySec: { noob: 0.34, easy: 0.27, normal: 0.22, hard: 0.18, pro: 0.14 }, // it dives this long after your strike
+  penaltyDiveSec: 0.34, // your keeper's dive, take-off to full stretch
+  penaltyDiveMin: 72, // shortest dive's hand reach
+  penaltyDiveSplitZ: 62, // the computer's keeper dives high above this ball height
+  penaltyDiveBands: { low: [0, 72], high: [46, 132] }, // ball heights a low and a high dive reach
+  penaltySwipeMinPx: 40, // a shorter swipe is no dive ...
+  penaltySwipeFullPx: 300, // ... and one this long dives furthest
+  penaltyJumpDeg: 62, // swipe steeper than this: jump straight up ...
+  penaltyHighDeg: 18, // ... steeper than this: a high dive
+  aimRadius: [42, 3, 18], // Free Kick Target: first ring radius, less per goal, smallest
+  aimObstacles: [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 1], [2, 1], [2, 2]], // [mannequins, hanging boards] per stage ...
+  aimGoalsPerStage: 2, // ... which moves on after this many goals
+  aimMannequinHalf: 20, // half width; as tall as a wall man
+  aimBoardHalf: 48, // a hanging board's half width ...
+  aimBoardHeight: 42, // ... its height ...
+  aimBoardBottom: [45, 95], // ... and the range its lower edge hangs in
+  aimObstacleSpread: 110, // sideways from the straight line to the ring
+  aimObstacleMargin: 6, // clear space kept round the shot that proves the ring reachable
+  aimPracticeGoals: [0, 2, 6, 10], // Target kicks Practice can load
+  goalSwayPx: 110, // Playground moving goal: how far it slides each way from centre
+  goalSwaySec: { slow: 7, medium: 5, fast: 3.5 }, // one full there-and-back
+  wallBeatSec: { slow: [2.4, 1.6], medium: [1.7, 1.2], fast: [1.1, 0.8] }, // Playground invisible wall: seconds [shown, hidden]
+  shrinkWidthStep: 0.05, // Shrink: the goal loses this share of its width per goal ...
+  shrinkMinWidth: 0.65, // ... down to this share
+  shrinkHeightStep: 0.03, // ... and this share of its height ...
+  shrinkMinHeight: 0.8, // ... down to this share
   challengeDistanceRangeM: 5, // ... sequence progresses from this much nearer to this much further ...
   challengeAngleShare: [0.15, 1], // opening/final angle as a share of the level limit
   challengePostAngleShare: [0.75, 1], // stable per-post variation in the angle limit
@@ -1160,4 +1228,25 @@ export const FREE_KICK = {
   customSharesPerDay: 2, // ... and at most this many per UTC day
   resultSec: 1.9, // result animation before the next kick
   fadeSec: 0.3, // cut to the next spot
+} as const;
+
+// The Penalty Tournament: a seven-day post where players meet each other.
+export const TOURNAMENT = {
+  days: 7, // how long a post runs
+  kicksEach: 3, // then sudden death
+  maxRounds: 15, // rounds before a match that nobody wins is cancelled
+  difficulty: 'normal', // the goal and keeper dive everyone plays
+  readySec: 20, // both press Ready within this, or the match is cancelled
+  turnSec: 15, // to shoot, or to dive after the shot
+  replaySec: 10, // added to a shot that follows a round: two kicks to watch
+  keeperReadySec: 0.6, // pause before the kick a player saves
+  offlineSec: 30, // an opponent silent this long loses
+  pollMs: 1000, // how often a phone checks the match
+  waitPollMs: 400, // ...and while it has nothing to do but wait
+  seenEverySec: 3, // how often a check is stored
+  queueStaleSec: 6, // a waiting player silent this long has left the queue
+  dailyMatches: 10, // ranked matches a day that count
+  lastEntryMin: 10, // no new matches this long before the end
+  closeGraceMin: 10, // then the winner is announced this long after the end
+  matchTtlSec: 3600, // a match record is deleted after this long idle
 } as const;

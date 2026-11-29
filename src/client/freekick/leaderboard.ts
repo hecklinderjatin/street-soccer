@@ -8,6 +8,7 @@ import { boardPageSize } from '../ui/boardPageSize';
 import { leaderboardDialog } from '../ui/leaderboardDialog';
 import { freeKickChallenge } from '../challenge';
 import { endlessFreeKick } from '../../shared/freeKickChallenge';
+import { penaltyScoreLabel } from '../../shared/penalty';
 
 // Free Kick's two seven-day boards (highest score, fastest goal), drawn
 // with the normal match's markup and styles (style.css): the feed card's
@@ -15,6 +16,7 @@ import { endlessFreeKick } from '../../shared/freeKickChallenge';
 // results card's .results-board (ui/resultsScreen.ts).
 
 const playground = () => freeKickChallenge().mode === 'custom';
+const penalty = () => freeKickChallenge().mode === 'penalty';
 type Kind = 'score' | 'speed' | 'goals' | 'finish';
 const TAB_LABEL: Record<Kind, string> = {
   finish: 'FASTEST FINISH',
@@ -27,17 +29,34 @@ const TAB_LABEL: Record<Kind, string> = {
 const kinds = (): Kind[] =>
   playground()
     ? ['finish', 'speed']
+    : penalty()
+      ? ['score', 'goals']
+    : ['shrink', 'target'].includes(freeKickChallenge().mode ?? '')
+      ? ['goals', 'score'] // Shrink and Target rank by goals first
     : endlessFreeKick(freeKickChallenge())
       ? ['score', 'goals']
       : ['score', 'speed'];
 // " in N attempts": runs started in the same seven days ("" before counting began).
 const tries = (n?: number) =>
   n ? ` in ${n} ${n === 1 ? 'attempt' : 'attempts'}` : '';
+const tabLabel = (kind: Kind) =>
+  penalty()
+    ? kind === 'score'
+      ? 'BEST WINS'
+      : 'MOST SAVES'
+    : TAB_LABEL[kind];
+// The post's main ranking: the board shown first.
+const firstKind = (): Kind => kinds()[0] ?? 'score';
+
 const value = (kind: Kind, n: number) =>
   kind === 'finish'
     ? finishTime(n)
     : kind === 'score'
-      ? `${n.toLocaleString()} pts`
+      ? penalty()
+        ? penaltyScoreLabel(n)
+        : `${n.toLocaleString()} pts`
+      : kind === 'goals' && penalty()
+        ? `${n} ${n === 1 ? 'save' : 'saves'}`
       : kind === 'goals'
         ? `${n} ${n === 1 ? 'goal' : 'goals'}`
         : `${n} km/h`;
@@ -58,7 +77,7 @@ function tabs(onSelect: (kind: Kind) => void) {
   const buttons = kinds().map((kind) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = TAB_LABEL[kind];
+    button.textContent = tabLabel(kind);
     button.addEventListener('click', () => onSelect(kind));
     group.append(button);
     return { kind, button };
@@ -104,7 +123,7 @@ export function freeKickFeedBoard() {
   const next = get<HTMLButtonElement>(modal, '.mobile-board-next');
   const close = get<HTMLButtonElement>(modal, '.mobile-board-close');
   const dialog = leaderboardDialog(modal, more, close);
-  let kind: Kind = playground() ? 'finish' : 'score';
+  let kind: Kind = firstKind();
   let offset = 0;
   let full: FreeKickBoards | null = null;
   let request = 0;
@@ -145,12 +164,12 @@ export function freeKickFeedBoard() {
           row(
             leader.rank,
             leader.username,
-            value(playground() ? 'finish' : 'score', leader.value)
+            value(firstKind(), leader.value)
           )
         );
     best.textContent =
       typeof data !== 'string' && data.me
-        ? `Your best: #${data.me.rank} · ${value(playground() ? 'finish' : 'score', data.me.value)}${tries(data.me.attempts)}`
+        ? `Your best: #${data.me.rank} · ${value(firstKind(), data.me.value)}${tries(data.me.attempts)}`
         : '';
   }
 
@@ -162,7 +181,9 @@ export function freeKickFeedBoard() {
         : kind === 'score'
           ? '7-DAY LEADERBOARD'
           : kind === 'goals'
-            ? '7-DAY MOST GOALS'
+            ? penalty()
+              ? '7-DAY MOST SAVES'
+              : '7-DAY MOST GOALS'
             : '7-DAY FASTEST GOALS'
     );
     category.select(kind);
@@ -177,7 +198,9 @@ export function freeKickFeedBoard() {
     for (const leader of board.top.slice(offset, offset + size))
       rows.append(row(leader.rank, leader.username, value(kind, leader.value)));
     status.textContent = !board.top.length
-      ? kind === 'finish'
+      ? penalty()
+        ? 'No wins yet. Win the first!'
+        : kind === 'finish'
         ? 'No finishes yet. Set the first!'
         : kind !== 'score'
           ? 'No goals recorded yet'
@@ -225,9 +248,7 @@ export function freeKickFeedBoard() {
   void fetchBoards(3)
     .then((data) => {
       if (!destroyed)
-        drawPreview(
-          playground() ? (data.finish ?? { top: [], me: null }) : data.score
-        );
+        drawPreview(data[firstKind()] ?? { top: [], me: null });
     })
     .catch(() => {
       if (!destroyed) drawPreview('Leaderboard available on Reddit');
@@ -258,7 +279,7 @@ export function freeKickResultsBoard() {
   const rows = document.createElement('ol');
   const best = document.createElement('p');
   best.className = 'results-best';
-  let kind: Kind = playground() ? 'finish' : 'score';
+  let kind: Kind = firstKind();
   let data: FreeKickBoards | string = 'Loading scores…';
   let request = 0;
   const category = tabs((selected) => {
@@ -276,7 +297,9 @@ export function freeKickResultsBoard() {
         : kind === 'score'
           ? '7-DAY TOP 3'
           : kind === 'goals'
-            ? '7-DAY MOST GOALS'
+            ? penalty()
+              ? '7-DAY MOST SAVES'
+              : '7-DAY MOST GOALS'
             : '7-DAY FASTEST'
     );
     rows.replaceChildren();
@@ -289,7 +312,9 @@ export function freeKickResultsBoard() {
     const current = data[kind] ?? { top: [], me: null };
     status.hidden = current.top.length > 0;
     status.textContent =
-      kind === 'finish'
+      penalty()
+        ? 'No wins in 7 days'
+        : kind === 'finish'
         ? 'No finishes in 7 days'
         : kind === 'score'
           ? 'No scores in 7 days'

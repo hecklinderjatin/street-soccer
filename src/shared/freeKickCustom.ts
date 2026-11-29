@@ -6,6 +6,33 @@ import {
   type JerseyColor,
 } from './types';
 
+// Playground MODS (user request, 2026-11-29).
+export const MOD_PACES = ['slow', 'medium', 'fast'] as const;
+export type ModPace = (typeof MOD_PACES)[number];
+export const WALL_HIDES = ['off', 'full', 'half'] as const;
+export const GOAL_MOVES = ['off', ...MOD_PACES] as const;
+export type KickMods = {
+  invisibleWall: (typeof WALL_HIDES)[number]; // how much of it vanishes
+  wallBeat: ModPace; // how quickly it vanishes and returns
+  movingGoal: (typeof GOAL_MOVES)[number];
+};
+export const NO_MODS: KickMods = {
+  invisibleWall: 'off',
+  wallBeat: 'medium',
+  movingGoal: 'off',
+};
+
+// The mods that are on, for labels ('' with none).
+export function modsLabel(mods: KickMods) {
+  const on: string[] = [];
+  if (mods.invisibleWall !== 'off')
+    on.push(
+      mods.invisibleWall === 'full' ? 'INVISIBLE WALL' : 'HALF INVISIBLE WALL'
+    );
+  if (mods.movingGoal !== 'off') on.push('MOVING GOAL');
+  return on.join(' + ');
+}
+
 // A Playground kick (user request, 2026-11-11): one fixed free kick a
 // player builds, plays and shares as its own post with one life. Every
 // number is a whole step so the builder's arrows and the server's checks
@@ -19,7 +46,7 @@ export type CustomKick = {
   jump: boolean; // the wall jumps at the strike
   lyer: boolean; // one man lies behind the wall (needs 3+)
   difficulty: Difficulty; // keeper sharpness and wall jump height
-};
+} & KickMods;
 
 // What a shared Playground post saves besides the kick.
 export type CustomSetup = {
@@ -38,6 +65,7 @@ export const CUSTOM_KICK_DEFAULT: CustomKick = {
   jump: true,
   lyer: false,
   difficulty: 'normal',
+  ...NO_MODS,
 };
 
 // The widest angle from this distance that keeps the spot outside the box.
@@ -98,7 +126,19 @@ export function parseCustomKick(raw: unknown): CustomKick | string {
   if (lyer && wallMen < 3) return 'a lying player needs 3 or more in the wall';
   const difficulty = DIFFICULTIES.find((d) => d === get('difficulty'));
   if (!difficulty) return 'choose a difficulty';
+  // Kicks saved before the mods existed have none.
+  const mod = <T extends string>(key: keyof KickMods, all: readonly T[]) => {
+    const value = get(key) ?? NO_MODS[key];
+    return all.find((v) => v === value);
+  };
+  const invisibleWall = mod('invisibleWall', WALL_HIDES);
+  const wallBeat = mod('wallBeat', MOD_PACES);
+  const movingGoal = mod('movingGoal', GOAL_MOVES);
+  if (!invisibleWall || !wallBeat || !movingGoal) return 'choose valid mods';
   return {
+    invisibleWall,
+    wallBeat,
+    movingGoal,
     distanceM,
     angleDeg,
     wallGapM,

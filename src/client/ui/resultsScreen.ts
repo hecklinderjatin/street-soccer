@@ -2,6 +2,7 @@ import { chaosLabel } from '../../shared/chaos';
 import {
   DAILY_LABEL,
   challengeCleared,
+  isRaceMode,
   resultLabel,
   survivalLimits,
   survivalProgression,
@@ -16,6 +17,7 @@ import { formatClock } from '../../shared/matchConfig';
 import { POST_TYPE_LABEL, type PostType } from '../../shared/postType';
 import { casualScreen } from './casualScreen';
 import { pixelLabel } from './pixelLabel';
+import { playerName } from '../playerName';
 import { css, JERSEY_SWATCH, PAL } from './palette';
 
 // One responsive results card for every mode. The page shell measures the
@@ -34,7 +36,10 @@ export function resultsScreen(result: MatchResult, type: PostType) {
       )
     : result.goalsFor > result.goalsAgainst;
   const lost = dailyMode ? !won : result.goalsFor < result.goalsAgainst;
-  const title = dailyMode
+  const target = dailyMode === 'target';
+  const title = target
+    ? 'TIME UP'
+    : dailyMode
     ? won
       ? 'CLEARED!'
       : 'TRY AGAIN'
@@ -91,9 +96,14 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   scoreboard.setAttribute('role', 'group');
   scoreboard.setAttribute(
     'aria-label',
-    `${result.config.home.name} ${result.goalsFor} - ${result.goalsAgainst} ${result.config.away.name}`
+    target
+      ? `${playerName()}: ${result.goalsFor} hits from ${result.shots} shots`
+      : `${result.config.home.name} ${result.goalsFor} - ${result.goalsAgainst} ${result.config.away.name}`
   );
-  for (const side of ['home', 'away'] as const) {
+  // Target Practice shows just the player and their hits.
+  if (target) scoreboard.style.gridTemplateColumns = '1fr';
+  const sides = target ? (['home'] as const) : (['home', 'away'] as const);
+  for (const side of sides) {
     if (side === 'away') {
       const versus = document.createElement('span');
       versus.className = 'results-versus';
@@ -108,7 +118,12 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     );
     const name = document.createElement('strong');
     name.className = 'results-team-name';
-    pixelLabel(name, result.config[side].name);
+    pixelLabel(
+      name,
+      target
+        ? `${playerName()} : ${result.goalsFor}`
+        : result.config[side].name
+    );
     const formation = document.createElement('span');
     formation.className = 'results-formation';
     formation.textContent = result.config[side].formation;
@@ -118,7 +133,12 @@ export function resultsScreen(result: MatchResult, type: PostType) {
       goals,
       String(side === 'home' ? result.goalsFor : result.goalsAgainst)
     );
-    team.append(name, formation, goals);
+    if (target) {
+      // One centred line: username : hits.
+      team.style.display = 'block';
+      team.style.textAlign = 'center';
+      team.append(name);
+    } else team.append(name, formation, goals);
     scoreboard.append(team);
   }
   const metadata = document.createElement('div');
@@ -133,7 +153,9 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     difficulty,
     dailyMode === 'survival'
       ? 'RAMPAGE'
-      : `${DIFFICULTY_LABEL[result.config.difficulty]} AI`
+      : target
+        ? 'WALL TARGETS'
+        : `${DIFFICULTY_LABEL[result.config.difficulty]} AI`
   );
   const duration = document.createElement('span');
   duration.className = 'results-duration';
@@ -165,11 +187,20 @@ export function resultsScreen(result: MatchResult, type: PostType) {
 
   const stats = document.createElement('div');
   stats.className = 'results-stats';
-  for (const [label, value] of [
-    ['SHOTS', result.shots],
-    ['PASSES', result.passes],
-    ['TACKLES WON', result.tacklesWon],
-  ]) {
+  const accuracy = result.shots
+    ? Math.round((100 * result.goalsFor) / result.shots)
+    : 0;
+  for (const [label, value] of target
+    ? [
+        ['HITS', result.goalsFor],
+        ['SHOTS', result.shots],
+        ['ACCURACY %', accuracy],
+      ]
+    : [
+        ['SHOTS', result.shots],
+        ['PASSES', result.passes],
+        ['TACKLES WON', result.tacklesWon],
+      ]) {
     const item = document.createElement('div');
     const number = document.createElement('strong');
     pixelLabel(number, String(value));
@@ -191,7 +222,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   if (result.fastestGoalKmh) {
     const highlight = document.createElement('p');
     highlight.className = 'results-speed-highlight';
-    highlight.textContent = `FASTEST GOAL ${result.fastestGoalKmh} KM/H${result.newSpeedBest ? ' · DEVICE BEST!' : ''}`;
+    highlight.textContent = `FASTEST ${target ? 'HIT' : 'GOAL'} ${result.fastestGoalKmh} KM/H${result.newSpeedBest ? ' · DEVICE BEST!' : ''}`;
     summary.append(highlight);
   }
   content.append(summary);
@@ -220,8 +251,12 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   const speedTab = document.createElement('button');
   matchTab.type = speedTab.type = 'button';
   matchTab.textContent =
-    dailyMode === 'survival' ? 'FASTEST CLEARS' : 'MATCH RESULTS';
-  speedTab.textContent = 'FASTEST GOALS';
+    isRaceMode(dailyMode)
+      ? 'FASTEST CLEARS'
+      : target
+        ? 'MOST HITS'
+        : 'MATCH RESULTS';
+  speedTab.textContent = target ? 'FASTEST HITS' : 'FASTEST GOALS';
   tabs.append(matchTab, speedTab);
   matchTab.onclick = () => {
     selected = 'match';
@@ -261,7 +296,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     pixelLabel(
       boardTitle,
       selected === 'match'
-        ? dailyMode === 'survival'
+        ? isRaceMode(dailyMode)
           ? 'FASTEST CLEARS'
           : '7-DAY TOP 3'
         : '7-DAY FASTEST'
@@ -303,7 +338,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     }
     status.hidden = value.top.length > 0;
     status.textContent =
-      dailyMode === 'survival'
+      isRaceMode(dailyMode)
         ? 'No finishers in 7 days'
         : 'No scores in 7 days';
     for (const leader of value.top.slice(0, 3)) {

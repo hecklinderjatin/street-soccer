@@ -44,7 +44,18 @@ if (host) {
   const roundLabel = setup.querySelector<HTMLElement>('.practice-round-label');
   const hint = setup.querySelector('.practice-hint');
   const button = setup.querySelector('button');
-  roundSelect?.add(new Option('RANDOM SPOTS', ''));
+  const penalty = config.mode === 'penalty';
+  if (penalty) {
+    const intro = setup.querySelector('h1 + p');
+    if (intro)
+      intro.textContent =
+        "Practise either side of this post's penalty shootout. Unlimited attempts, unranked.";
+    setup.querySelector('.practice-settings')?.remove();
+    const kits = setup.querySelector('.practice-kits');
+    if (kits)
+      kits.textContent = `YOU: ${config.kicker.toUpperCase()} / THEM: ${config.wall.toUpperCase()}`;
+  }
+  roundSelect?.add(new Option(penalty ? 'SHOOTING' : 'RANDOM SPOTS', ''));
   for (const pick of picks)
     roundSelect?.add(new Option(pick.label, String(pick.round + 1)));
   // (A post with no rounds to pick shows the level picker only.)
@@ -59,11 +70,15 @@ if (host) {
   // A round plays at the Challenge's own level: no level to choose.
   const sync = () => {
     const round = Boolean(roundSelect?.value);
-    if (levelSelect) levelSelect.hidden = round;
-    if (levelLabel) levelLabel.hidden = round;
+    if (levelSelect) levelSelect.hidden = penalty || round;
+    if (levelLabel) levelLabel.hidden = penalty || round;
     if (hint)
-      hint.textContent = round
-        ? `The exact ${infinity ? 'Infinity' : 'Challenge'} kick, every attempt. NEXT moves to the next one; SETUP changes it in game. No leaderboard submissions.`
+      hint.textContent = penalty
+        ? round
+          ? "Swipe to dive as the computer shoots, at the post's difficulty. No leaderboard submissions."
+          : "Take penalties against the post's keeper. No leaderboard submissions."
+        : round
+        ? `The exact ${config.mode === 'target' ? 'Target' : config.mode === 'shrink' ? 'Shrink' : infinity ? 'Infinity' : 'Challenge'} kick, every attempt. NEXT moves to the next one; SETUP changes it in game. No leaderboard submissions.`
         : 'Same spot after every attempt. NEW SPOT changes the angle; SETUP changes level in game. No leaderboard submissions.';
   };
   roundSelect?.addEventListener('change', sync);

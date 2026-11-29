@@ -7,6 +7,14 @@ import {
   freeKickGoalMin,
 } from '../src/shared/freeKick';
 import { practiceLevel } from '../src/client/freekick/mode';
+import { penaltyScore, shootout, penaltyTurn } from '../src/shared/penalty';
+import {
+  botDive,
+  botKick,
+  botStrike,
+  readDive,
+  strikeAt,
+} from '../src/client/freekick/penalty';
 import { launchSpeedKmh } from '../src/shared/goalSpeed';
 import { postType, competitiveResultAllowed } from '../src/shared/postType';
 import { challengeFormFor, readChallenge } from '../src/server/core/challengeForm';
@@ -20,6 +28,9 @@ import {
   infinitySkill,
   infinityTier,
   parseFreeKickChallenge,
+  shrinkShare,
+  endlessFreeKick,
+  freeKickRankedMode,
   postFreeKickChallenge,
 } from '../src/shared/freeKickChallenge';
 import { DIFFICULTIES } from '../src/shared/types';
@@ -46,6 +57,7 @@ import {
   challengeKick,
   customKick,
   postKick,
+  playToEnd,
   practiceKick,
   curvedStrike,
   swipeBow,
@@ -54,6 +66,9 @@ import {
   makeKick,
   powerBand,
   goalPoints,
+  goalSway,
+  wallAt,
+  restingBall,
   readSwipe,
   retryXg,
   scoreGoal,
@@ -248,13 +263,13 @@ check('strike: contact controls flight while the swipe keeps the launch heading'
   assert.ok(Math.abs(Math.hypot(blend.spin / FK.curlMax, ballContact(1, 1).y) - 1) < 1e-9);
 });
 
-check('strike: full power at maximum range displays 135 km/h', () => {
+check('strike: full power at maximum range displays 197 km/h', () => {
   const ball = strikeBall(
     { x: GOAL_X - FK.maxDistance, y: GOAL_Y },
     { power: 1, targetY: GOAL_Y, contact: ballContact(0, 0) }
   );
   const speed = launchSpeedKmh(ball.vx, ball.vy, ball.vz);
-  assert.equal(speed, 135);
+  assert.equal(speed, 197);
   assert.ok(speed <= freeKickMaxKmh);
 });
 
@@ -302,6 +317,270 @@ check('outcomes: a soft drive hits the wall, a full-power chip is too high', () 
     assert.equal(playOut(kick, { power: 0, targetY, contact: centre }).outcome, 'wall');
     const chip = playOut(kick, { power: 1, targetY, contact: ballContact(0, 1) });
     assert.ok(chip.outcome === 'over' || chip.outcome === 'post');
+  }
+});
+
+check('Shrink: endless at one difficulty, a smaller goal after every goal', () => {
+  const config = parseFreeKickChallenge({ mode: 'shrink', kicker: 'pink', wall: 'blue', lives: 2, difficulty: 'normal' });
+  assert.ok(typeof config !== 'string', String(config));
+  assert.equal(typeof parseFreeKickChallenge({ ...config, difficulty: 'x' }), 'string');
+  assert.equal(typeof parseFreeKickChallenge({ ...config, lives: 0 }), 'string');
+  assert.ok(endlessFreeKick(config));
+  assert.equal(freeKickRankedMode(config), 'shrink');
+
+  let previous = challengeKick(config, 0, 't3_shrink');
+  assert.equal(previous.goal.half, POST_HALF);
+  for (let goals = 1; goals <= 25; goals++) {
+    const kick = challengeKick(config, goals, 't3_shrink');
+    assert.ok(kick.goal.half <= previous.goal.half);
+    assert.ok(kick.goal.barZ <= previous.goal.barZ);
+    assert.equal(kick.level.level, previous.level.level);
+    // The same post gives everyone the same kick.
+    assert.deepEqual(kick, challengeKick(config, goals, 't3_shrink'));
+    previous = kick;
+  }
+  assert.equal(previous.goal.half, POST_HALF * FK.shrinkMinWidth);
+  assert.equal(shrinkShare(1000).height, FK.shrinkMinHeight);
+
+  // A shot on target at full size misses a small goal.
+  const wide = { ...previous, wall: { ...previous.wall, men: [], lyer: false } };
+  const strike = { power: 0.6, targetY: GOAL_Y + POST_HALF * 0.85, contact: ballContact(0, 0) };
+  const noKeeper = (setup: KickSetup) => {
+    const play = startPlay(setup, strike, seeded(1));
+    play.keeper.x = GOAL_X + 10_000; // out of the way: only the posts decide
+    while (play.outcome === null) stepPlay(play, STEP);
+    return play;
+  };
+  const small = noKeeper(wide);
+  const big = noKeeper({ ...wide, goal: challengeKick(config, 0, 't3_shrink').goal });
+  assert.ok(['wide', 'post'].includes(String(small.outcome)), String(small.outcome));
+  assert.equal(big.outcome, 'goal');
+
+  // There is always a way through at the smallest size.
+  for (let post = 0; post < 6; post++) {
+    const id = `t3_gap_${post}`;
+    const kick = challengeKick(config, 12, id);
+    let scored = false;
+    for (let p = 4; p <= 20 && !scored; p++)
+      for (let a = -10; a <= 10 && !scored; a += 2)
+        for (const cx of [-0.8, -0.4, 0, 0.4, 0.8])
+          for (const cy of [-0.4, 0, 0.5]) {
+            if (scored) break;
+            const play = startPlay(kick, { power: p / 20, targetY: GOAL_Y + (a / 10) * kick.goal.half, contact: ballContact(cx, cy) }, challengeRandom(id, 'defence:12'));
+            while (play.outcome === null) stepPlay(play, STEP);
+            scored = play.outcome === 'goal';
+          }
+    assert.ok(scored, `no way to score post ${post}`);
+  }
+
+  // Saved like Infinity: it ends on lives, at the post's difficulty.
+  const stats = { mode: 'shrink', score: freeKickGoalMin * 2, goals: 2, shots: 4, bestStreak: 2, level: challengeRoundLevel('normal'), fastestGoalKmh: 100, elapsedSec: 30, greatSaves: 0, xg: 100 };
+  assert.ok(readFreeKickStats(stats, config));
+  assert.equal(readFreeKickStats({ ...stats, shots: 3 }, config), null);
+  assert.equal(readFreeKickStats({ ...stats, mode: 'infinity' }, config), null);
+});
+
+check('Playground mods: off for old kicks, validated, on one repeating beat', () => {
+  const { invisibleWall, wallBeat, movingGoal, ...old } = CUSTOM_KICK_DEFAULT;
+  assert.deepEqual([invisibleWall, wallBeat, movingGoal], ['off', 'medium', 'off']);
+  assert.deepEqual(parseCustomKick(old), CUSTOM_KICK_DEFAULT);
+  for (const bad of [{ invisibleWall: 'x' }, { wallBeat: 'off' }, { movingGoal: 1 }])
+    assert.equal(typeof parseCustomKick({ ...old, ...bad }), 'string');
+
+  const plain = customKick(CUSTOM_KICK_DEFAULT);
+  const centre = ballContact(0, 0);
+  const strike = { power: 0.5, targetY: GOAL_Y, contact: centre };
+  for (const sec of [0, 1, 2.5, 9]) {
+    assert.equal(goalSway(plain, sec), 0);
+    assert.deepEqual(wallAt(plain, plain.wall, sec).men, plain.wall.men);
+  }
+
+  const [shown, hidden] = FK.wallBeatSec.medium;
+  assert.ok(shown !== undefined && hidden !== undefined);
+  const full = customKick({ ...CUSTOM_KICK_DEFAULT, wallMen: 4, lyer: true, invisibleWall: 'full' });
+  const half = customKick({ ...CUSTOM_KICK_DEFAULT, wallMen: 4, invisibleWall: 'half' });
+  for (const beat of [0, 1, 7]) {
+    const start = beat * (shown + hidden);
+    assert.equal(wallAt(full, full.wall, start + shown / 2).men.length, 3);
+    assert.deepEqual(wallAt(full, full.wall, start + shown + hidden / 2), { men: [], lyer: false });
+    assert.equal(wallAt(half, half.wall, start + shown + hidden / 2).men.length, 2);
+  }
+
+  // The same shot at the wall: blocked while it is there, through while gone.
+  const man = full.wall.men[1] ?? 0;
+  const reach = (GOAL_X - full.spot.x) / (full.wall.x - full.spot.x);
+  const atMan = { power: 0.3, targetY: full.spot.y + (man - full.spot.y) * reach, contact: centre };
+  const outcomeAt = (at: number) => {
+    const play = startPlay(full, { ...atMan, at }, seeded(1));
+    while (play.outcome === null) stepPlay(play, STEP);
+    return play;
+  };
+  assert.equal(outcomeAt(0).outcome, 'wall');
+  assert.notEqual(outcomeAt(shown).outcome, 'wall');
+
+  // The moving goal: posts, goal line and keeper slide together.
+  const moving = customKick({ ...CUSTOM_KICK_DEFAULT, movingGoal: 'medium' });
+  const quarter = FK.goalSwaySec.medium / 4;
+  assert.ok(Math.abs(goalSway(moving, quarter) - FK.goalSwayPx) < 1e-6);
+  assert.ok(Math.abs(goalSway(moving, 3 * quarter) + FK.goalSwayPx) < 1e-6);
+  const play = startPlay(moving, { ...strike, at: quarter }, seeded(1));
+  assert.ok(Math.abs(play.keeper.y - moving.keeperY - FK.goalSwayPx) < 1e-6);
+  // A ball just inside the slid post, outside where the post stands still.
+  const lineShot = (at: number) => {
+    const shot = startPlay(moving, { ...strike, at }, seeded(1));
+    shot.keeper.x = GOAL_X + 10_000;
+    shot.wall.men = [];
+    const y = GOAL_Y + FK.goalSwayPx + POST_HALF - 30;
+    shot.ball = { ...restingBall({ x: GOAL_X - 20, y }), z: 40, vx: 1500 };
+    while (shot.outcome === null) stepPlay(shot, STEP);
+    return shot.outcome;
+  };
+  assert.equal(lineShot(quarter), 'goal');
+  assert.notEqual(lineShot(3 * quarter), 'goal');
+  // The goal stops once the kick is decided.
+  const done = startPlay(moving, { ...strike, at: 0.4 }, seeded(2));
+  while (done.outcome === null) stepPlay(done, STEP);
+  const stopped = done.goalShift;
+  for (let i = 0; i < 60; i++) stepPlay(done, STEP);
+  assert.equal(done.goalShift, stopped);
+});
+
+check('Target: no keeper or wall, and every ring can be hit past its obstacles', () => {
+  const config = parseFreeKickChallenge({ mode: 'target', kicker: 'pink', wall: 'blue', lives: 3 });
+  assert.ok(typeof config !== 'string', String(config));
+  assert.ok(endlessFreeKick(config));
+  assert.equal(freeKickRankedMode(config), 'target');
+  let wanted = 0;
+  let placed = 0;
+  let radius = Infinity;
+  for (let post = 0; post < 60; post++)
+    for (let round = 0; round < 22; round++) {
+      const id = `t3_aim_${post}`;
+      const kick = challengeKick(config, round, id);
+      const { aim, obstacles = [] } = kick;
+      assert.ok(aim);
+      assert.deepEqual(kick, challengeKick(config, round, id));
+      assert.equal(kick.wall.men.length, 0);
+      assert.ok(Math.abs(aim.y - GOAL_Y) + aim.radius <= kick.goal.half + 1e-6, `ring in frame ${id} ${round}`);
+      assert.ok(aim.z - aim.radius >= -1e-6 && aim.z + aim.radius <= kick.goal.barZ + 1e-6);
+      const play = startPlay(kick, aim.strike, seeded(1));
+      while (play.outcome === null) stepPlay(play, STEP);
+      assert.equal(play.outcome, 'goal', `post ${post} target ${round}: ${play.outcome}`);
+      const stage = Math.min(FK.aimObstacles.length - 1, Math.floor(round / FK.aimGoalsPerStage));
+      wanted += (FK.aimObstacles[stage] ?? []).reduce((a, b) => a + b, 0);
+      placed += obstacles.length;
+      if (round < FK.aimGoalsPerStage) assert.equal(obstacles.length, 0);
+      else if (stage <= 2) assert.ok(obstacles.every((o) => o.kind === 'mannequin'));
+      else if (stage <= 4) assert.ok(obstacles.every((o) => o.kind === 'board'));
+      if (post === 0) {
+        assert.ok(aim.radius <= radius);
+        radius = aim.radius;
+      }
+    }
+  assert.ok(placed > wanted * 0.95, `obstacles placed ${placed}/${wanted}`);
+  assert.equal(radius, FK.aimRadius[2]);
+
+  // In the net but outside the ring is a miss; an obstacle stops the ball.
+  const kick = challengeKick(config, 0, 't3_aim_0');
+  const aim = kick.aim;
+  assert.ok(aim);
+  const play = startPlay({ ...kick, aim: { ...aim, y: aim.y + (aim.y > GOAL_Y ? -100 : 100) } }, aim.strike, seeded(1));
+  while (play.outcome === null) stepPlay(play, STEP);
+  assert.equal(play.outcome, 'offtarget');
+  const x = (kick.spot.x + GOAL_X) / 2;
+  const y = kick.spot.y + ((aim.y - kick.spot.y) * (x - kick.spot.x)) / (GOAL_X - kick.spot.x);
+  const blocked = startPlay({ ...kick, obstacles: [{ kind: 'board', x, y, half: 200, bottom: 0, top: 600 }] }, aim.strike, seeded(1));
+  while (blocked.outcome === null) stepPlay(blocked, STEP);
+  assert.equal(blocked.outcome, 'wall');
+  assert.equal(blocked.blockedBy, 'obstacle');
+
+  // Practice's random spot is a Target kick too.
+  assert.ok(practiceKick(config, 5, seeded(4)).aim);
+  const stats = { mode: 'target', score: freeKickGoalMin * 2, goals: 2, shots: 5, bestStreak: 2, level: challengeRoundLevel('easy'), fastestGoalKmh: 100, elapsedSec: 30, greatSaves: 0, xg: 100 };
+  assert.ok(readFreeKickStats(stats, config));
+  assert.equal(readFreeKickStats({ ...stats, shots: 4 }, config), null);
+});
+
+check('penalty: the shootout alternates and ends when it is decided', () => {
+  const at = (goals: number, shots: number, conceded: number, faced: number) =>
+    shootout(5, { goals, shots, conceded, faced });
+  assert.equal(at(0, 0, 0, 0), 'open');
+  assert.equal(penaltyTurn({ goals: 0, shots: 0, conceded: 0, faced: 0 }), 'shoot');
+  assert.equal(penaltyTurn({ goals: 0, shots: 1, conceded: 0, faced: 0 }), 'save');
+  assert.equal(at(3, 3, 0, 3), 'won'); // two each left, three behind
+  assert.equal(at(0, 4, 3, 3), 'lost');
+  assert.equal(at(4, 5, 4, 4), 'open');
+  assert.equal(at(4, 5, 4, 5), 'open'); // level: sudden death
+  assert.equal(at(5, 6, 4, 5), 'open'); // sudden death waits for the pair
+  assert.equal(at(5, 6, 4, 6), 'won');
+  assert.equal(at(4, 6, 5, 6), 'lost');
+  assert.equal(penaltyScore(-1, 3), 0);
+  assert.ok(penaltyScore(2, 0) > penaltyScore(1, 9));
+});
+
+check('penalty: settings and a finished run are validated', () => {
+  const raw = { mode: 'penalty', kicker: 'pink', wall: 'blue', goals: 5, difficulty: 'hard' };
+  const config = parseFreeKickChallenge(raw);
+  assert.ok(typeof config !== 'string');
+  assert.equal(typeof parseFreeKickChallenge({ ...raw, goals: 11 }), 'string');
+  const won = {
+    mode: 'penalty', goals: 4, shots: 5, conceded: 2, faced: 5, greatSaves: 2,
+    score: penaltyScore(2, 2), bestStreak: 3, level: challengeRoundLevel('hard'),
+    fastestGoalKmh: 70, elapsedSec: 60, xg: 0,
+  };
+  assert.ok(readFreeKickStats(won, config));
+  for (const bad of [
+    { score: penaltyScore(4, 2) },
+    { faced: 3 }, // not a possible turn order
+    { conceded: 4, score: 0 }, // level: not over
+    { greatSaves: 4 },
+  ])
+    assert.equal(readFreeKickStats({ ...won, ...bad }, config), null);
+  assert.ok(readFreeKickStats({ ...won, goals: 1, bestStreak: 1, conceded: 4, greatSaves: 1, score: 0 }, config));
+});
+
+check('penalty: swipes, saves and punished early dives', () => {
+  const swipe = (dx: number, dy: number) =>
+    readDive([{ x: 360, y: 900 }, { x: 360 + dx, y: 900 + dy }]);
+  assert.equal(swipe(5, -5), null);
+  assert.equal(swipe(0, 200), null);
+  assert.equal(swipe(0, -200)?.jump, true);
+  assert.deepEqual([swipe(200, 0)?.side, swipe(200, 0)?.high], [-1, false]);
+  assert.deepEqual([swipe(-200, -150)?.side, swipe(-200, -150)?.high], [1, true]);
+  assert.ok((swipe(-300, 0)?.reach ?? 0) > (swipe(-80, 0)?.reach ?? 0));
+  for (const difficulty of DIFFICULTIES) {
+    const config = { ...FREE_KICK_CHALLENGE_DEFAULT, mode: 'penalty' as const, difficulty };
+    const setup = postKick(config, 0, 'post');
+    assert.equal(setup.wall.men.length, 0);
+    const kick = botKick(difficulty, setup, challengeRandom('post', 'a'));
+    assert.deepEqual(botKick(difficulty, setup, challengeRandom('post', 'a')), kick);
+    // The computer's keeper dives at a corner shot it reads.
+    const corner = strikeAt(setup, GOAL_Y + 100, 40, 0.5);
+    const at = crossing(strikeBall(setup.spot, corner), GOAL_X);
+    assert.ok(at && Math.abs(at.y - (GOAL_Y + 100)) < 8 && Math.abs(at.z - 40) < 8);
+    assert.equal(botDive(difficulty, setup, corner, () => 0).side, 1);
+    // A dive the right way, in time, saves it; standing still does not.
+    const result = (dive: ReturnType<typeof botDive> | null) => {
+      const play = startPlay(setup, corner, () => 0.5);
+      if (dive) play.dive = dive;
+      playToEnd(play);
+      return play.outcome;
+    };
+    assert.equal(result(null), 'goal');
+    assert.equal(result({ at: 0.05, side: 1, reach: 130, high: false, jump: false }), 'saved');
+    assert.equal(result({ at: 0.05, side: -1, reach: 130, high: false, jump: false }), 'goal');
+    // Dived far too early toward the ball's side: a sharp taker switches.
+    const toward = { at: -1, side: 1 as const, reach: 130, high: false, jump: false };
+    const sent = { ...kick, y: GOAL_Y + 80 };
+    assert.notEqual(botStrike(setup, sent, toward), sent.strike);
+    assert.equal(botStrike(setup, sent, { ...toward, at: -0.1 }), sent.strike);
+    // On time, full speed: swiped just before the strike to 0.32 s after.
+    for (const release of [-0.15, 0, 0.15, 0.32]) {
+      const at = release - FK.penaltySwipeGraceSec;
+      assert.ok(at >= -FK.penaltyEarlySec);
+      assert.equal(result({ at, side: 1, reach: 130, high: false, jump: false }), 'saved', `${release}`);
+    }
+    assert.equal(result({ at: 0.6 - FK.penaltySwipeGraceSec, side: 1, reach: 130, high: false, jump: false }), 'goal');
   }
 });
 

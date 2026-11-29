@@ -105,6 +105,8 @@ export class ActionButtons {
         b.shown = shown;
         b.label.setText(shown);
       }
+      // No action (Target Practice has only SHOOT): no button.
+      b.disc.setVisible(action !== '');
       const pressed = b.pointerId !== null || this.controls.isHeld(b.id);
       b.disc.setScale(PX * (pressed ? 0.92 : 1));
     }
@@ -236,7 +238,7 @@ export class ActionButtons {
   private onDown(pointer: Phaser.Input.Pointer) {
     if (!this.enabled) return;
     for (const b of this.buttons) {
-      if (b.pointerId !== null) continue;
+      if (b.pointerId !== null || !b.disc.visible) continue;
       if (Math.hypot(pointer.x - b.x, pointer.y - b.y) <= b.radius * 1.2) {
         b.pointerId = pointer.id;
         b.downX = pointer.x;

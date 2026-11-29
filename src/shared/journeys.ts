@@ -15,8 +15,13 @@ export const JOURNEY_MODES = [
   'shield',
   'rampage',
   'chaos',
+  'turndown',
+  'target',
   'freekick-challenge',
   'freekick-infinity',
+  'freekick-shrink',
+  'freekick-target',
+  'freekick-penalty',
   'freekick-practice',
 ] as const;
 export const JOURNEY_OUTCOMES = [
@@ -38,7 +43,13 @@ export type JourneySettings = {
   lives?: number;
 };
 export type JourneyResult = {
-  mode?: 'freekick-challenge' | 'freekick-practice' | 'freekick-infinity';
+  mode?:
+    | 'freekick-challenge'
+    | 'freekick-practice'
+    | 'freekick-infinity'
+    | 'freekick-shrink'
+    | 'freekick-target'
+    | 'freekick-penalty';
   points?: number;
   outcome: (typeof JOURNEY_OUTCOMES)[number];
   goalsFor: number;
@@ -59,7 +70,11 @@ export function journeySettings(
           ? 'rampage'
           : config.dailyMode === 'chaos'
             ? 'chaos'
-            : config.dailyMode === 'comeback'
+            : config.dailyMode === 'turndown'
+              ? 'turndown'
+              : config.dailyMode === 'target'
+                ? 'target'
+                : config.dailyMode === 'comeback'
               ? 'comeback'
               : post === 'daily'
                 ? 'daily'
@@ -129,7 +144,10 @@ export function readJourneySettings(body: unknown): JourneySettings | null {
   if (
     mode === 'freekick-challenge' ||
     mode === 'freekick-practice' ||
-    mode === 'freekick-infinity'
+    mode === 'freekick-infinity' ||
+    mode === 'freekick-shrink' ||
+    mode === 'freekick-target' ||
+    mode === 'freekick-penalty'
   ) {
     const level: unknown = Reflect.get(body, 'level'),
       goalTarget: unknown = Reflect.get(body, 'goalTarget'),
@@ -144,9 +162,11 @@ export function readJourneySettings(body: unknown): JourneySettings | null {
       !integer(goalTarget, 20) ||
       typeof lives !== 'number' ||
       !integer(lives, 10) ||
-      (mode === 'freekick-challenge'
+      (mode === 'freekick-challenge' || mode === 'freekick-penalty'
         ? goalTarget < 1 || lives < 1
-        : mode === 'freekick-infinity'
+        : mode === 'freekick-infinity' ||
+            mode === 'freekick-shrink' ||
+            mode === 'freekick-target'
           ? goalTarget !== 0 || lives < 1
           : goalTarget !== 0 || lives !== 0)
     )
@@ -161,7 +181,10 @@ export function readJourneyResult(body: unknown): JourneyResult | null {
   const freeKick =
     mode === 'freekick-challenge' ||
     mode === 'freekick-practice' ||
-    mode === 'freekick-infinity';
+    mode === 'freekick-infinity' ||
+    mode === 'freekick-shrink' ||
+    mode === 'freekick-target' ||
+    mode === 'freekick-penalty';
   if (mode !== undefined && !freeKick) return null;
   const outcome = JOURNEY_OUTCOMES.find(
     (v) => v === Reflect.get(body, 'outcome')
@@ -182,7 +205,10 @@ export function readJourneyResult(body: unknown): JourneyResult | null {
   if (
     mode === 'freekick-challenge' ||
     mode === 'freekick-practice' ||
-    mode === 'freekick-infinity'
+    mode === 'freekick-infinity' ||
+    mode === 'freekick-shrink' ||
+    mode === 'freekick-target' ||
+    mode === 'freekick-penalty'
   ) {
     const points: unknown = Reflect.get(body, 'points');
     if (
@@ -190,7 +216,9 @@ export function readJourneyResult(body: unknown): JourneyResult | null {
       !integer(points, 60_000_000) ||
       (mode === 'freekick-practice'
         ? outcome !== 'quit'
-        : mode === 'freekick-infinity'
+        : mode === 'freekick-infinity' ||
+            mode === 'freekick-shrink' ||
+            mode === 'freekick-target'
           ? !['completed', 'quit'].includes(outcome)
           : !['cleared', 'failed', 'quit'].includes(outcome))
     )

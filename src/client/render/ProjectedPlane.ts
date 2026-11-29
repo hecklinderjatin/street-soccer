@@ -22,6 +22,9 @@ const tmp = newProjected();
 export class ProjectedPlane {
   readonly mesh: Phaser.GameObjects.Mesh;
   private readonly world: Float32Array; // x, y, z per mesh vertex
+  private readonly cols: number;
+  private readonly rows: number;
+  private readonly indices: number[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -31,20 +34,20 @@ export class ProjectedPlane {
   ) {
     const { cols, rows } = options;
     const uv = options.uv ?? { u0: 0, v0: 0, u1: 1, v1: 1 };
+    this.cols = cols;
+    this.rows = rows;
 
-    const points: Vec3[] = [];
     const verts: number[] = [];
     const uvs: number[] = [];
     for (let r = 0; r <= rows; r++) {
       for (let c = 0; c <= cols; c++) {
         const u = c / cols;
         const v = r / rows;
-        points.push(bilinear(corners, u, v));
         verts.push(u, v); // placeholder model coords; screen positions are set in update()
         uvs.push(uv.u0 + (uv.u1 - uv.u0) * u, uv.v0 + (uv.v1 - uv.v0) * v);
       }
     }
-    const indices: number[] = [];
+    const indices = this.indices;
     const stride = cols + 1;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -60,12 +63,31 @@ export class ProjectedPlane {
 
     // Mesh vertices are created one per index, so map each back to its grid point.
     this.world = new Float32Array(indices.length * 3);
-    indices.forEach((pointIndex, i) => {
-      const p = points[pointIndex];
-      if (!p) return;
+    this.place(corners);
+  }
+
+  // Each mesh vertex's world position on the surface with these corners.
+  private place(corners: PlaneCorners) {
+    const stride = this.cols + 1;
+    this.indices.forEach((pointIndex, i) => {
+      const p = bilinear(
+        corners,
+        (pointIndex % stride) / this.cols,
+        Math.floor(pointIndex / stride) / this.rows
+      );
       this.world[i * 3] = p.x;
       this.world[i * 3 + 1] = p.y;
       this.world[i * 3 + 2] = p.z;
+    });
+  }
+
+  // Moves the surface, taking the matching slice of the texture across it.
+  reshape(corners: PlaneCorners, u0: number, u1: number) {
+    this.place(corners);
+    const stride = this.cols + 1;
+    this.mesh.vertices.forEach((vertex, i) => {
+      const column = (this.indices[i] ?? 0) % stride;
+      vertex.u = u0 + (u1 - u0) * (column / this.cols);
     });
   }
 

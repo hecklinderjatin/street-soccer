@@ -15,6 +15,7 @@ import { VIEW } from '../../shared/tuning';
 import { BODY, CARD, fit, infoFrame, tile } from './infoCard';
 import { PAL, PX, JERSEY_SWATCH } from './palette';
 import { pixelText } from './pixelFont';
+import { playerName } from '../playerName';
 import { TextButton } from './TextButton';
 
 type Item = Phaser.GameObjects.GameObject;
@@ -70,8 +71,12 @@ export function buildMatchDetailsLayer(
   // Objective, and the Chaos / Rampage specifics under it.
   const objective = chaos
     ? 'FINISH AHEAD AT FULL TIME. DRAWS FAIL. NO EXTRA TIME.'
-    : dailyObjective(config) ||
-      'Win the match. Golden goal if level at full time.';
+    : config.dailyMode === 'target'
+      ? 'HIT THE TARGETS ON THE FAR WALL, ONE AT A TIME.'
+    : config.dailyMode === 'turndown'
+      ? 'EACH GOAL REMOVES A PLAYER FROM THE TEAM THAT CONCEDES.' // one line: no wrapping here
+      : dailyObjective(config) ||
+        'Win the match. Golden goal if level at full time.';
   const extra: [string, number][] = [];
   if (chaos) {
     const { effect, strength } = chaosRules(config);
@@ -108,6 +113,16 @@ export function buildMatchDetailsLayer(
       ]
     );
 
+  if (config.dailyMode === 'turndown')
+    // One line only: a second squeezes the score into the team cards.
+    extra.push([
+      'LEAVE THEM ONLY A KEEPER. AT TIME, MORE PLAYERS WINS.',
+      CARD.soft,
+    ]);
+
+  if (config.dailyMode === 'target')
+    extra.push(['SHOOT FROM ANYWHERE. MOST HITS WINS.', CARD.soft]);
+
   // Fill the card from the title to the buttons: the team cards, tiles and
   // objective take the room the Chaos / Rampage lines don't need.
   const LINE_GAP = 26;
@@ -138,14 +153,29 @@ export function buildMatchDetailsLayer(
         scene,
         mid,
         teamTop + 30,
-        side === 'home' ? 'YOUR TEAM' : 'OPPONENT',
+        side === 'home'
+          ? config.dailyMode === 'target'
+            ? 'PLAYER'
+            : 'YOUR TEAM'
+          : config.dailyMode === 'target'
+            ? 'AGAINST THE CLOCK'
+            : 'OPPONENT',
         BODY,
         CARD.muted
       ).setOrigin(0.5),
       fit(
-        pixelText(scene, mid, teamTop + 64, team.name, PX, PAL.white).setOrigin(
-          0.5
-        ),
+        pixelText(
+          scene,
+          mid,
+          teamTop + 64,
+          config.dailyMode !== 'target'
+            ? team.name
+            : side === 'home'
+              ? playerName()
+              : 'THE WALL',
+          PX,
+          PAL.white
+        ).setOrigin(0.5),
         teamW - 40
       ),
       fit(
@@ -153,7 +183,11 @@ export function buildMatchDetailsLayer(
           scene,
           mid,
           teamTop + 98,
-          `${team.formation} - ${team.jersey.toUpperCase()} KIT`,
+          config.dailyMode !== 'target'
+            ? `${team.formation} - ${team.jersey.toUpperCase()} KIT`
+            : side === 'home'
+              ? `1 PLAYER - ${team.jersey.toUpperCase()} KIT`
+              : 'ONE TARGET AT A TIME',
           BODY,
           CARD.muted
         ).setOrigin(0.5),
@@ -163,7 +197,9 @@ export function buildMatchDetailsLayer(
         scene,
         mid,
         scoreY,
-        String(side === 'home' ? score.home : score.away),
+        side === 'away' && config.dailyMode === 'target'
+          ? ''
+          : String(side === 'home' ? score.home : score.away),
         1.75 * PX,
         PAL.white
       ).setOrigin(0.5)
@@ -180,8 +216,16 @@ export function buildMatchDetailsLayer(
   const tiles: [string, string][] = [
     ['TIME LIMIT', formatClock(config.durationSec)],
     [
-      chaos ? 'OPPONENT AI' : 'DIFFICULTY',
-      survival ? 'RAMPAGE' : DIFFICULTY_LABEL[config.difficulty],
+      chaos
+        ? 'OPPONENT AI'
+        : config.dailyMode === 'target'
+          ? 'TARGETS'
+          : 'DIFFICULTY',
+      survival
+        ? 'RAMPAGE'
+        : config.dailyMode === 'target'
+          ? 'SHRINKING'
+          : DIFFICULTY_LABEL[config.difficulty],
     ],
     [
       chaos ? 'CHAOS EFFECT' : 'MATCH RULE',
@@ -189,8 +233,12 @@ export function buildMatchDetailsLayer(
         ? chaosLabel(config)
         : survival
           ? `${survivalLimits(config).goals} GOALS / ${survivalLimits(config).conceded} CONCEDED`
-          : config.dailyMode
-            ? 'FINISH AHEAD'
+          : config.dailyMode === 'target'
+            ? 'MOST HITS'
+          : config.dailyMode === 'turndown'
+            ? 'LAST KEEPER LOSES'
+            : config.dailyMode
+              ? 'FINISH AHEAD'
             : 'GOLDEN GOAL IF LEVEL',
     ],
   ];

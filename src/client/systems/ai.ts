@@ -216,7 +216,7 @@ export class TeamBrain {
     readonly team: Team,
     public skill: BrainSkill,
     public style: TeamStyle = TACTICS.balanced,
-    readonly formation: readonly FormationSpot[] = FORMATIONS['2-1-1']
+    public formation: readonly FormationSpot[] = FORMATIONS['2-1-1']
   ) {
     this.dir = team === 'home' ? 1 : -1;
     this.goalX = team === 'home' ? 0 : PITCH.width;

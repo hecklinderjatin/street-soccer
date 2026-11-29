@@ -15,7 +15,13 @@ import {
 // the post's postData `freeKick` (server/core/post.ts). Older Free Kick
 // posts have none and play FREE_KICK_CHALLENGE_DEFAULT.
 export type FreeKickChallengeConfig = {
-  mode?: 'challenge' | 'infinity' | 'custom';
+  mode?:
+    | 'challenge'
+    | 'infinity'
+    | 'shrink'
+    | 'target'
+    | 'penalty'
+    | 'custom';
   custom?: CustomKick; // a Playground post's one fixed kick (mode 'custom')
   kicker: JerseyColor; // the kicker's kit
   wall: JerseyColor; // the wall's kit
@@ -79,6 +85,9 @@ export function parseFreeKickChallenge(
     mode !== undefined &&
     mode !== 'challenge' &&
     mode !== 'infinity' &&
+    mode !== 'shrink' &&
+    mode !== 'target' &&
+    mode !== 'penalty' &&
     mode !== 'custom'
   )
     return 'choose a Free Kick mode';
@@ -100,9 +109,26 @@ export function parseFreeKickChallenge(
       difficulty: custom.difficulty,
     };
   }
+  // Penalty: `goals` holds the kicks each; there are no lives.
+  if (mode === 'penalty') {
+    const turns = whole(get('goals'), 1, FK.penaltyTurns.max);
+    if (turns === null) return `penalties each: 1 to ${FK.penaltyTurns.max}`;
+    const difficulty = choice(get('difficulty'), DIFFICULTIES);
+    if (difficulty === null) return 'choose a difficulty';
+    return {
+      ...FREE_KICK_CHALLENGE_DEFAULT,
+      mode,
+      kicker,
+      wall,
+      lives: 1,
+      goals: turns,
+      difficulty,
+    };
+  }
   const lives = whole(get('lives'), 1, FK.challengeMaxLives);
   if (lives === null) return `lives: 1 to ${FK.challengeMaxLives}`;
-  if (mode === 'infinity')
+  // Target: no keeper or wall, so lives and kits are its only settings.
+  if (mode === 'infinity' || mode === 'target')
     return {
       ...FREE_KICK_CHALLENGE_DEFAULT,
       mode,
@@ -112,6 +138,20 @@ export function parseFreeKickChallenge(
       goals: 0,
       difficulty: 'easy',
     };
+  // Shrink: endless at one difficulty; only the goal gets harder.
+  if (mode === 'shrink') {
+    const difficulty = choice(get('difficulty'), DIFFICULTIES);
+    if (difficulty === null) return 'choose a difficulty';
+    return {
+      ...FREE_KICK_CHALLENGE_DEFAULT,
+      mode,
+      kicker,
+      wall,
+      lives,
+      goals: 0,
+      difficulty,
+    };
+  }
   const goals = whole(get('goals'), 1, FK.challengeMaxGoals);
   if (goals === null) return `goals to win: 1 to ${FK.challengeMaxGoals}`;
   const distanceM = choice(get('distanceM'), FK.challengeDistanceChoicesM);
@@ -136,14 +176,39 @@ export function postFreeKickChallenge(postData: unknown) {
   return typeof config === 'string' ? FREE_KICK_CHALLENGE_DEFAULT : config;
 }
 
-// Infinity runs have no goal target: they end on lives. (A Playground
-// post is a one-shot run: one goal to win, one life.)
+// Infinity, Shrink and Target runs have no goal target: they end on lives.
+// (A Playground post is a one-shot run: one goal to win, one life.)
 export const endlessFreeKick = (config: FreeKickChallengeConfig) =>
-  config.mode === 'infinity';
+  config.mode === 'infinity' ||
+  config.mode === 'shrink' ||
+  config.mode === 'target';
+
+// The journey analytics name of a post's endless mode, if it has one.
+export const endlessJourney = (config: FreeKickChallengeConfig) =>
+  config.mode === 'infinity' ||
+  config.mode === 'shrink' ||
+  config.mode === 'target'
+    ? (`freekick-${config.mode}` as const)
+    : undefined;
+
+// The goal's size after this many goals in Shrink, as shares of full size.
+export function shrinkShare(goals: number) {
+  const n = Math.max(0, goals);
+  return {
+    width: Math.max(FK.shrinkMinWidth, 1 - n * FK.shrinkWidthStep),
+    height: Math.max(FK.shrinkMinHeight, 1 - n * FK.shrinkHeightStep),
+  };
+}
+export const shrinkLabel = (goals: number) =>
+  `GOAL SIZE ${Math.round(shrinkShare(goals).width * 100)}%`;
 
 // The ranked mode a post's runs are saved under.
 export const freeKickRankedMode = (config: FreeKickChallengeConfig) =>
-  config.mode === 'infinity' || config.mode === 'custom'
+  config.mode === 'infinity' ||
+  config.mode === 'shrink' ||
+  config.mode === 'target' ||
+  config.mode === 'penalty' ||
+  config.mode === 'custom'
     ? config.mode
     : 'challenge';
 

@@ -33,7 +33,7 @@ import {
 } from '../art/sceneryArt';
 import { ProjectedPlane, type PlaneCorners } from '../render/ProjectedPlane';
 import { newProjected } from '../render/Projector';
-import { PAL, PX } from '../ui/palette';
+import { JERSEY_SWATCH, PAL, PX } from '../ui/palette';
 import { Daylight } from './Daylight';
 import type { KickCamera } from './KickCamera';
 import { drawRibbon, type RibbonLayer, type RibbonPoint } from './ribbon';
@@ -41,9 +41,13 @@ import {
   BAR_Z,
   GOAL_X,
   GOAL_Y,
+  goalSway,
+  playSec,
+  wallAt,
   POST_HALF,
   wallTop,
   type KickPlay,
+  type Keeper,
   type KickSetup,
 } from './rules';
 
@@ -113,10 +117,15 @@ class Figure {
   hide() {
     for (const layer of this.layers) layer.setVisible(false);
   }
+
+  fade(alpha: number) {
+    for (const layer of this.layers) layer.setAlpha(alpha);
+  }
 }
 
 type Cast = {
   kicker: Figure;
+  rival: Figure;
   wall: Figure[];
   lyer: Figure; // lying behind the wall, against low shots
   keeper: Figure;
@@ -131,6 +140,9 @@ export type StagePose = {
   kicker: { x: number; y: number; frame: string; flip: boolean };
   timeSec: number;
   goalFlash: boolean;
+  rival?: boolean; // the other kit takes the kick (a penalty to save)
+  keeper?: Keeper; // a keeper already diving before the strike ...
+  keeperSec?: number; // ... at this time from it (below 0)
 };
 
 // The world of a free kick, drawn through the KickCamera: the court
@@ -139,6 +151,9 @@ export type StagePose = {
 // keeper, the ball and its trail.
 export class Stage {
   private planes: ProjectedPlane[] = [];
+  private readonly aimLayers: Phaser.GameObjects.Graphics[] = [];
+  private endWalls: ((shift: number) => void)[] = [];
+  private endWallShift = 0;
   private readonly daylight: Daylight;
   private readonly hoopShadows: Phaser.GameObjects.Graphics;
   private readonly hoops: Phaser.GameObjects.Image[];
@@ -190,6 +205,7 @@ export class Stage {
       LOOKS[i % LOOKS.length] ?? { skin: 0xffffff, hair: 0xffffff };
     this.cast = {
       kicker: new Figure(scene, kits.kicker, look(0)),
+      rival: new Figure(scene, kits.wall, look(3)),
       wall: Array.from(
         { length: Math.max(...FK.wallMen) },
         (_, i) => new Figure(scene, kits.wall, look(i + 1))
@@ -211,6 +227,8 @@ export class Stage {
     this.trailFade = 1;
     for (const plane of this.planes) plane.mesh.destroy();
     this.planes = [];
+    this.endWalls = [];
+    this.endWallShift = 0;
     this.near = cam.nearX() - 60;
     this.buildCourt(this.near);
   }
@@ -256,14 +274,88 @@ export class Stage {
         .lineBetween(at.x, at.y, at2.x, at2.y);
       hoop.setPosition(at.x, at.y).setScale(1.13 * PX * at.scale);
     });
+    // The low brick walls beside the goal keep to its posts as it moves.
+    const shift = play ? play.goalShift : goalSway(setup, pose.timeSec);
+    if (shift !== this.endWallShift) {
+      this.endWallShift = shift;
+      for (const move of this.endWalls) move(shift);
+    }
     for (const plane of this.planes) plane.update(cam);
     this.drawLines(cam, setup);
-    this.drawGoal(cam, play, pose);
+    this.drawGoal(cam, setup.goal, shift, play, pose);
+    this.drawAim(cam, setup, pose);
     if (this.cast) {
       this.drawPeople(this.cast, cam, setup, play, pose);
       this.drawBall(this.cast, cam, pose);
     }
     this.drawTrails(cam, setup, play, pose);
+  }
+
+  // Target mode: the ring on the goal line and the static obstacles, each
+  // on its own layer so the ball passes in front of or behind it.
+  private drawAim(cam: KickCamera, setup: KickSetup, pose: StagePose) {
+    const { aim, obstacles = [] } = setup;
+    const count = aim ? obstacles.length + 1 : 0;
+    while (this.aimLayers.length < count)
+      this.aimLayers.push(this.scene.add.graphics());
+    for (const layer of this.aimLayers) layer.clear();
+    const ringLayer = this.aimLayers[0];
+    if (!aim || !ringLayer) return;
+    const point = (x: number, y: number, z: number) => {
+      cam.project(x, y, z, at);
+      return new Phaser.Math.Vector2(at.x, at.y);
+    };
+    ringLayer.setDepth(-GOAL_X + 0.2);
+    // A bullseye that breathes a little, so it reads against the net.
+    const pulse = 1 + 0.05 * Math.sin(pose.timeSec * 6);
+    const rings: [number, number][] = [
+      [1, PAL.red],
+      [0.66, PAL.white],
+      [0.33, PAL.red],
+    ];
+    for (const [share, color] of rings) {
+      const r = aim.radius * share * pulse;
+      const edge = Array.from({ length: 24 }, (_, i) => {
+        const a = (i / 24) * Math.PI * 2;
+        return point(GOAL_X, aim.y + Math.cos(a) * r, aim.z + Math.sin(a) * r);
+      });
+      ringLayer
+        .fillStyle(color, share === 1 ? 0.55 : 0.8)
+        .fillPoints(edge, true);
+      if (share === 1)
+        ringLayer.lineStyle(3, PAL.yellow, 1).strokePoints(edge, true, true);
+    }
+    obstacles.forEach((ob, i) => {
+      const g = this.aimLayers[i + 1];
+      if (!g) return;
+      g.setDepth(-ob.x);
+      const color = JERSEY_SWATCH[aim.color];
+      const box = (lo: number, hi: number, half: number, fill: number) => {
+        const corners = [
+          point(ob.x, ob.y - half, lo),
+          point(ob.x, ob.y + half, lo),
+          point(ob.x, ob.y + half, hi),
+          point(ob.x, ob.y - half, hi),
+        ];
+        g.fillStyle(fill, 1).fillPoints(corners, true);
+        g.lineStyle(2, PAL.navy, 1).strokePoints(corners, true, true);
+      };
+      if (ob.kind === 'board') {
+        // Two ropes hold it from above.
+        for (const side of [-0.8, 0.8]) {
+          const from = point(ob.x, ob.y + side * ob.half, ob.top);
+          const to = point(ob.x, ob.y + side * ob.half, ob.top + 220);
+          g.lineStyle(2, PAL.white, 0.8).lineBetween(from.x, from.y, to.x, to.y);
+        }
+        box(ob.bottom, ob.top, ob.half, color);
+        box((ob.bottom + ob.top) / 2 - 5, (ob.bottom + ob.top) / 2 + 5, ob.half, PAL.white);
+        return;
+      }
+      // A training mannequin: legs, body and head, as wide as it blocks.
+      box(0, ob.top * 0.35, ob.half * 0.45, PAL.navy);
+      box(ob.top * 0.35, ob.top * 0.76, ob.half, color);
+      box(ob.top * 0.76, ob.top, ob.half * 0.55, color);
+    });
   }
 
   private quad(
@@ -283,6 +375,7 @@ export class Stage {
     });
     plane.mesh.setDepth(depth).setAlpha(alpha).setTint(tint);
     this.planes.push(plane);
+    return plane;
   }
 
   // Street surface, fences and low masonry around the goal.
@@ -363,54 +456,89 @@ export class Stage {
       v1: WALL_HEIGHT / PITCH.endWallHeight,
     };
     for (const side of [-1, 1]) {
-      const inner = GOAL_Y + side * POST_HALF;
-      const outer = side < 0 ? 0 : H;
-      const left = Math.min(inner, outer);
-      const right = Math.max(inner, outer);
-      const span = right - left;
-      for (const y of [left, right]) {
-        this.quad(
-          END_WALL_KEY,
-          {
-            tl: v(front, y, WALL_HEIGHT),
-            tr: v(back, y, WALL_HEIGHT),
-            bl: v(front, y, 0),
-            br: v(back, y, 0),
+      // This side's wall, from its sideline to the post at `shift`.
+      const edges = (shift: number) => {
+        const inner = GOAL_Y + shift + side * POST_HALF;
+        const outer = side < 0 ? 0 : H;
+        return {
+          inner,
+          outer,
+          left: Math.min(inner, outer),
+          right: Math.max(inner, outer),
+        };
+      };
+      const endFace = (y: number) => ({
+        tl: v(front, y, WALL_HEIGHT),
+        tr: v(back, y, WALL_HEIGHT),
+        bl: v(front, y, 0),
+        br: v(back, y, 0),
+      });
+      const face = (shift: number) => {
+        const { left, right } = edges(shift);
+        return {
+          corners: {
+            tl: v(front, left, WALL_HEIGHT),
+            tr: v(front, right, WALL_HEIGHT),
+            bl: v(front, left, 0),
+            br: v(front, right, 0),
           },
+          u0: left / H,
+          u1: right / H,
+        };
+      };
+      const cap = (shift: number) => {
+        const { left, right } = edges(shift);
+        return {
+          corners: {
+            tl: v(back, left, WALL_HEIGHT),
+            tr: v(back, right, WALL_HEIGHT),
+            bl: v(front, left, WALL_HEIGHT),
+            br: v(front, right, WALL_HEIGHT),
+          },
+          u0: 0,
+          u1: (right - left) / (sideEnd - x0),
+        };
+      };
+      const ends = (['inner', 'outer'] as const).map((edge) => ({
+        edge,
+        plane: this.quad(
+          END_WALL_KEY,
+          endFace(edges(0)[edge]),
           1,
           1,
           { ...faceUv, u1: T / H },
           wallDepth,
           1,
           0xd4c5ba
-        );
-      }
-      this.quad(
+        ),
+      }));
+      const start = face(0);
+      const facePlane = this.quad(
         END_WALL_KEY,
-        {
-          tl: v(front, left, WALL_HEIGHT),
-          tr: v(front, right, WALL_HEIGHT),
-          bl: v(front, left, 0),
-          br: v(front, right, 0),
-        },
+        start.corners,
         12,
         1,
-        { ...faceUv, u0: left / H, u1: right / H },
+        { ...faceUv, u0: start.u0, u1: start.u1 },
         wallDepth
       );
-      this.quad(
+      const top = cap(0);
+      const capPlane = this.quad(
         CAP_KEY,
-        {
-          tl: v(back, left, WALL_HEIGHT),
-          tr: v(back, right, WALL_HEIGHT),
-          bl: v(front, left, WALL_HEIGHT),
-          br: v(front, right, WALL_HEIGHT),
-        },
+        top.corners,
         12,
         1,
-        { u0: 0, v0: 0, u1: span / (sideEnd - x0), v1: 1 },
+        { u0: top.u0, v0: 0, u1: top.u1, v1: 1 },
         wallDepth
       );
+      this.endWalls.push((shift) => {
+        // The wall's outer end stays on its sideline.
+        for (const { edge, plane } of ends)
+          plane.reshape(endFace(edges(shift)[edge]), 0, T / H);
+        const nextFace = face(shift);
+        facePlane.reshape(nextFace.corners, nextFace.u0, nextFace.u1);
+        const nextCap = cap(shift);
+        capPlane.reshape(nextCap.corners, nextCap.u0, nextCap.u1);
+      });
     }
   }
 
@@ -503,8 +631,8 @@ export class Stage {
 
     // Spray: dashes across the wall's feet and around the ball.
     const { wall, spot } = setup;
-    const lo = Math.min(...wall.men) - 26;
-    const hi = Math.max(...wall.men) + 26;
+    const lo = wall.men.length ? Math.min(...wall.men) - 26 : 0;
+    const hi = wall.men.length ? Math.max(...wall.men) + 26 : 0;
     for (let y = lo; y < hi; y += 16)
       segment(wall.x - 14, y, wall.x - 14, y + 9, PAL.white, 0.7);
     for (let i = 0; i < 9; i++) {
@@ -522,12 +650,18 @@ export class Stage {
   }
 
   // Posts, crossbar and net. The back net bulges where the ball hits it.
-  private drawGoal(cam: KickCamera, play: KickPlay | null, pose: StagePose) {
+  private drawGoal(
+    cam: KickCamera,
+    { half, barZ }: KickSetup['goal'],
+    shift: number,
+    play: KickPlay | null,
+    pose: StagePose
+  ) {
     const net = this.net.clear();
     const front = this.frame.clear();
-    const top = GOAL_Y - POST_HALF;
-    const bot = GOAL_Y + POST_HALF;
-    const backZ = BAR_Z * 0.7;
+    const top = GOAL_Y + shift - half;
+    const bot = GOAL_Y + shift + half;
+    const backZ = barZ * 0.7;
     const hit = play?.netHit;
     const age = hit && play ? play.t - hit.t : 0;
     const amp = hit ? 60 * Math.exp(-3.5 * age) * Math.cos(10 * age) : 0;
@@ -594,7 +728,7 @@ export class Stage {
         line(
           net,
           { x, y, z: 0 },
-          { x, y, z: BAR_Z + (backZ - BAR_Z) * f },
+          { x, y, z: barZ + (backZ - barZ) * f },
           1,
           false
         );
@@ -603,7 +737,7 @@ export class Stage {
         const f = j / 5;
         line(
           net,
-          { x: GOAL_X, y, z: BAR_Z * f },
+          { x: GOAL_X, y, z: barZ * f },
           { x: NET_BACK_X, y, z: backZ * f },
           1,
           false
@@ -647,7 +781,7 @@ export class Stage {
           P(GOAL_X, y, 0),
           P(NET_BACK_X, y, 0),
           P(NET_BACK_X, y, backZ),
-          P(GOAL_X, y, BAR_Z),
+          P(GOAL_X, y, barZ),
         ],
         NET_SHADE,
         0.4
@@ -655,8 +789,8 @@ export class Stage {
     panel(
       front,
       [
-        P(GOAL_X, top, BAR_Z),
-        P(GOAL_X, bot, BAR_Z),
+        P(GOAL_X, top, barZ),
+        P(GOAL_X, bot, barZ),
         P(NET_BACK_X, bot, backZ),
         P(NET_BACK_X, top, backZ),
       ],
@@ -669,7 +803,7 @@ export class Stage {
       const y = top + (i / 12) * (bot - top);
       line(
         front,
-        { x: GOAL_X, y, z: BAR_Z },
+        { x: GOAL_X, y, z: barZ },
         { x: NET_BACK_X, y, z: backZ },
         1,
         false
@@ -678,7 +812,7 @@ export class Stage {
     for (let j = 1; j <= 2; j++) {
       const f = j / 3;
       const x = GOAL_X + f * FK.goalDepth;
-      const z = BAR_Z + (backZ - BAR_Z) * f;
+      const z = barZ + (backZ - barZ) * f;
       line(front, { x, y: top, z }, { x, y: bot, z }, 1, false);
     }
     // The goal's rear and base: thinner tubes (they are further off) from
@@ -713,7 +847,7 @@ export class Stage {
       tube(net, P(GOAL_X, y, 0), P(NET_BACK_X, y, 0), rear, PAL.white);
       tube(
         net,
-        P(GOAL_X, y, BAR_Z),
+        P(GOAL_X, y, barZ),
         P(NET_BACK_X, y, backZ),
         rear,
         PAL.lightGray
@@ -738,15 +872,15 @@ export class Stage {
     for (const [a, b] of [
       [
         { x: GOAL_X, y: top, z: 0 },
-        { x: GOAL_X, y: top, z: BAR_Z },
+        { x: GOAL_X, y: top, z: barZ },
       ],
       [
         { x: GOAL_X, y: bot, z: 0 },
-        { x: GOAL_X, y: bot, z: BAR_Z },
+        { x: GOAL_X, y: bot, z: barZ },
       ],
       [
-        { x: GOAL_X, y: top, z: BAR_Z },
-        { x: GOAL_X, y: bot, z: BAR_Z },
+        { x: GOAL_X, y: top, z: barZ },
+        { x: GOAL_X, y: bot, z: barZ },
       ],
     ] as const) {
       cam.project(a.x, a.y, a.z, at);
@@ -768,7 +902,11 @@ export class Stage {
   ) {
     const t = play?.t ?? 0;
     // Mirrored when he stands to the ball's right.
-    cast.kicker.draw(
+    const taker = pose.rival ? cast.rival : cast.kicker;
+    (pose.rival ? cast.kicker : cast.rival).hide();
+    // Once it has struck, the computer's taker mustn't hide your save.
+    taker.fade(pose.rival && play ? 0.35 : 1);
+    taker.draw(
       cam,
       pose.kicker.x,
       pose.kicker.y,
@@ -792,37 +930,43 @@ export class Stage {
             ? 'wall3'
             : 'wall4';
     const lift = wallTop(wall, t) - FK.wallHeight;
+    // The invisible wall: only the part that is there right now.
+    const there = wallAt(setup, wall, play ? playSec(play) : pose.timeSec);
     cast.wall.forEach((man, i) => {
       const y = wall.men[i];
-      if (y === undefined) man.hide();
+      if (y === undefined || !there.men.includes(y)) man.hide();
       else man.draw(cam, wall.x, y, wallFrame, false, lift);
     });
     // A man lying across the back of the wall (the lying hurt pose).
-    if (wall.lyer && wall.men.length > 0) {
+    if (there.lyer && wall.men.length > 0) {
       const mid = wall.men.reduce((sum, m) => sum + m, 0) / wall.men.length;
       cast.lyer.draw(cam, wall.x + FK.wallLyerBehind, mid, 'hurt4');
     } else cast.lyer.hide();
 
+    if (setup.aim) {
+      cast.keeper.hide(); // Target has no keeper
+      return;
+    }
     // Keeper: stance, jump, dive (frames lead to +y; flipped for -y), or a
     // standing block when it saved the ball without moving.
-    const k = play?.keeper;
+    const k = play?.keeper ?? pose.keeper;
     if (!k) {
       const idle = 1 + (Math.floor(pose.timeSec * 4) % 3);
       cast.keeper.draw(
         cam,
         GOAL_X - FK.keeperLineOff,
-        setup.keeperY,
+        setup.keeperY + goalSway(setup, pose.timeSec),
         `keeper_idle${idle}`
       );
       return;
     }
-    const since = t - k.modeAt;
+    const since = (play ? t : pose.keeperSec ?? 0) - k.modeAt;
     let frame = `keeper_idle${1 + (Math.floor(pose.timeSec * 4) % 3)}`;
     if (k.mode === 'dive' || k.mode === 'down') {
       const n =
         k.mode === 'down'
           ? 5
-          : Math.min(4, Math.floor((since / FK.keeperDiveSec) * 5));
+          : Math.min(4, Math.floor((since / k.diveSec) * 5));
       frame = `dive${n + 1}`;
     } else if (k.mode === 'jump') {
       const p = since / FK.keeperJumpSec;

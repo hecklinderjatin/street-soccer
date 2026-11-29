@@ -11,6 +11,8 @@ import {
 import {
   DAILY_LABEL,
   DAILY_MODES,
+  resultLabel,
+  eliminationIndex,
   challengeCleared,
   dailyPlans,
   resultRankScore,
@@ -21,7 +23,7 @@ import {
   withoutDailyMode,
 } from '../src/shared/dailyMode';
 import { DIFFICULTIES } from '../src/shared/types';
-import { DAILY, MATCH, TACTICS } from '../src/shared/tuning';
+import { DAILY, FORMATIONS, MATCH, TACTICS } from '../src/shared/tuning';
 import { casualConfig } from '../src/shared/casual';
 import { MatchFlow } from '../src/client/systems/MatchFlow';
 import {
@@ -34,6 +36,9 @@ import {
 import { readStats, postConfig } from '../src/server/core/matchStats';
 import { gameMinimumSeconds } from '../src/server/core/gamesPlayed';
 import { statsLine } from '../src/server/core/scoreComment';
+import { hitsTarget, targetAt, targetRadius } from '../src/shared/targetPractice';
+import { chaosRules } from '../src/shared/chaos';
+import { PITCH, TARGET } from '../src/shared/tuning';
 
 const configs = DAILY_MODES.map((mode) => {
   const form = challengeFormFor('daily', mode);
@@ -461,3 +466,201 @@ assert.equal(scores.has('failed'), false);
 console.log(
   'Survival fastest-finisher records passed: time-first ordering, failed exclusion, legacy rows, concurrent writes, failure and deletion'
 );
+
+// Turndown: removal order, early finish, the five-minute cap and ranking.
+{
+  const turndown = configs.find((config) => config.dailyMode === 'turndown');
+  assert.ok(turndown);
+  assert.equal(turndown.durationSec, DAILY.turndownCapSec);
+  assert.deepEqual(startScore(turndown), { home: 0, away: 0 });
+  assert.equal(typeof parseMatchConfig({ ...turndown, durationSec: 180 }), 'string');
+  assert.equal(typeof parseMatchConfig({ ...turndown, startGoalsAgainst: 1 }), 'string');
+
+  // Every shape loses defenders first and its kickoff forward last.
+  const rank = { def: 0, mid: 1, fwd: 2 };
+  for (const shape of Object.values(FORMATIONS)) {
+    const left = [...shape];
+    const forward = left[left.length - 1];
+    let previous = 0;
+    while (left.length > 1) {
+      const [out] = left.splice(eliminationIndex(left), 1);
+      assert.ok(out && rank[out.line] >= previous);
+      previous = rank[out.line];
+    }
+    assert.equal(left[0], forward);
+  }
+
+  // The fourth goal against either side ends the match.
+  for (const scorer of ['home', 'away'] as const) {
+    const flow = new MatchFlow(300, { home: 0, away: 0 }, 'turndown');
+    for (let goal = 1; goal <= DAILY.turndownGoals; goal++) {
+      flow.phase = 'live';
+      flow.onGoal(scorer);
+      flow.update(10);
+      assert.equal(flow.phase, goal < DAILY.turndownGoals ? 'kickoff' : 'fulltime');
+    }
+  }
+
+  const body = {
+    difficulty: turndown.difficulty,
+    goalsFor: 4,
+    goalsAgainst: 1,
+    shots: 9,
+    passes: 12,
+    tacklesWon: 3,
+    elapsedSec: 80,
+  };
+  const win = readStats(body, turndown);
+  assert.ok(typeof win !== 'string');
+  assert.equal(win.cleared, true);
+  assert.equal(resultLabel(win), '1:20');
+  const slower = readStats({ ...body, elapsedSec: 90, goalsAgainst: 0 }, turndown);
+  const tighter = readStats({ ...body, goalsAgainst: 0 }, turndown);
+  assert.ok(typeof slower !== 'string' && typeof tighter !== 'string');
+  assert.ok(resultRankScore(tighter) > resultRankScore(win));
+  assert.ok(resultRankScore(win) > resultRankScore(slower));
+  // At the whistle more players wins; level fails and stays off the board.
+  const capped = readStats({ ...body, goalsFor: 2, elapsedSec: 300 }, turndown);
+  const level = readStats({ ...body, goalsFor: 1, elapsedSec: 300 }, turndown);
+  assert.ok(typeof capped !== 'string' && typeof level !== 'string');
+  assert.equal(capped.cleared, true);
+  assert.equal(level.cleared, false);
+  assert.deepEqual(
+    rankSurvivalFinishers(
+      [
+        { username: 'slow', stats: slower },
+        { username: 'fast', stats: win },
+        { username: 'level', stats: level },
+      ],
+      '2026-11-29',
+      null
+    ).top.map((row) => row.username),
+    ['fast', 'slow']
+  );
+  for (const invalid of [
+    { ...body, goalsFor: 2 }, // early finish without a lone keeper
+    { ...body, goalsFor: 5 },
+    { ...body, goalsAgainst: 4 },
+  ])
+    assert.equal(typeof readStats(invalid, turndown), 'string');
+  assert.equal(
+    gameMinimumSeconds(turndown, { postType: 'daily', match: turndown }),
+    DAILY.turndownGoals * DAILY.minSecPerTerminalGoal
+  );
+  console.log('Turndown rules passed: removal order, finish, cap, validation and ranking');
+}
+
+{
+  const target = configs.find((config) => config.dailyMode === 'target');
+  assert.ok(target);
+  assert.equal(typeof parseMatchConfig({ ...target, durationSec: 60 }), 'object');
+  assert.equal(typeof parseMatchConfig({ ...target, startGoalsFor: 1 }), 'string');
+  assert.notEqual(target.home.jersey, target.away.jersey);
+
+  // No team to set up: the form asks only for the player's kit.
+  const asked = challengeFormFor('daily', 'target').fields.flatMap((field) =>
+    field.type === 'group' ? field.fields : [field]
+  );
+  assert.deepEqual(
+    asked
+      .map((field) => ('name' in field ? field.name : ''))
+      .filter((name) => /^(home|away)/.test(name)),
+    ['homeJersey']
+  );
+  const bare = challengeFormData({
+    matchType: ['daily'],
+    dailyMode: ['target'],
+  });
+  delete bare.homeName;
+  delete bare.homeFormation;
+  const made = readChallenge(bare, parseMatchConfig);
+  assert.ok(typeof made !== 'string', String(made));
+  const line = statsLine(
+    {
+      dailyMode: 'target',
+      difficulty: 'normal',
+      goalsFor: 3,
+      goalsAgainst: 0,
+      shots: 5,
+      passes: 0,
+      tacklesWon: 0,
+    },
+    made.config
+  );
+  assert.ok(!line.includes(' vs ') && !line.includes(' AI'));
+  assert.equal(chaosRules(target).pitch.goalMouth, 0);
+
+  // One fixed sequence per post, on the wall, apart and shrinking.
+  const sequence = (seed: string) =>
+    Array.from({ length: 40 }, (_, i) => targetAt(seed, i));
+  const first = sequence('t3_one');
+  assert.deepEqual(first, sequence('t3_one'));
+  assert.notDeepEqual(first, sequence('t3_two'));
+  first.forEach((mark, i) => {
+    assert.equal(mark.radius, targetRadius(i));
+    assert.ok(mark.x >= PITCH.width * TARGET.edgeShare);
+    assert.ok(mark.x <= PITCH.width * (1 - TARGET.edgeShare));
+    assert.ok(mark.z - mark.radius >= TARGET.floorGap);
+    const previous = i ? first[i - 1] : undefined;
+    if (previous) {
+      const step = Math.abs(mark.x - previous.x);
+      assert.ok(step >= TARGET.minStepX - 1e-6);
+      assert.ok(step <= TARGET.maxStepX + 1e-6);
+    }
+  });
+  assert.equal(TARGET.maxStepX, PITCH.width / 2);
+  // The range holds across many posts, not just one.
+  for (let post = 0; post < 200; post++)
+    sequence(`t3_${post}`).forEach((mark, i, all) => {
+      const step = Math.abs(mark.x - (all[i - 1]?.x ?? PITCH.width / 2));
+      assert.ok(step >= TARGET.minStepX - 1e-6, `post ${post} target ${i}`);
+      assert.ok(step <= TARGET.maxStepX + 1e-6, `post ${post} target ${i}`);
+    });
+  assert.equal(DAILY_LABEL.target, 'TARGET');
+  assert.equal(targetRadius(0), TARGET.firstRadius);
+  assert.equal(targetRadius(100), TARGET.minRadius);
+
+  // The ball counts where it met the wall, not where it bounced to.
+  const mark = { x: 800, z: 80, radius: 40 };
+  const from = { x: 800, y: 30, z: 70 };
+  assert.ok(hitsTarget(from, { x: 800, y: -10, z: 70 }, mark));
+  assert.ok(!hitsTarget(from, { x: 800, y: -10, z: 70 }, { ...mark, x: 900 }));
+  assert.ok(!hitsTarget(from, { x: 800, y: -10, z: 150 }, { ...mark, z: 20 }));
+
+  // The clock runs from the off, and a hit does not stop play.
+  const flow = new MatchFlow(60, { home: 0, away: 0 }, 'target');
+  for (let i = 0; i < 600 && flow.phase !== 'live'; i++) flow.update(1 / 60);
+  const before = flow.clock;
+  flow.tickClock(1);
+  assert.ok(flow.clock < before);
+  flow.onTargetHit();
+  assert.equal(flow.score.home, 1);
+  assert.equal(flow.phase, 'live');
+
+  const body = {
+    difficulty: target.difficulty,
+    goalsFor: 20,
+    goalsAgainst: 0,
+    shots: 25,
+    passes: 0,
+    tacklesWon: 0,
+    elapsedSec: target.durationSec,
+  };
+  const run = readStats(body, target);
+  assert.ok(typeof run !== 'string');
+  assert.equal(run.cleared, true);
+  assert.equal(resultLabel(run), '20 HITS / 25 SHOTS');
+  const none = readStats({ ...body, goalsFor: 0, shots: 0 }, target);
+  assert.ok(typeof none !== 'string' && none.cleared);
+  // Hits first, then fewer shots.
+  assert.ok(resultRankScore(run) > resultRankScore({ ...run, goalsFor: 19, shots: 19 }));
+  assert.ok(resultRankScore({ ...run, shots: 22 }) > resultRankScore(run));
+  for (const invalid of [
+    { ...body, goalsFor: 26 }, // more hits than shots
+    { ...body, goalsAgainst: 1 },
+    { ...body, elapsedSec: 20 }, // left before the whistle
+    { ...body, goalsFor: target.durationSec + 1, shots: 999 },
+  ])
+    assert.equal(typeof readStats(invalid, target), 'string');
+  console.log('Target Practice rules passed: sequence, hits, clock, validation and ranking');
+}

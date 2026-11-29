@@ -4,6 +4,7 @@ import { PAL } from '../ui/palette';
 import { ASSET_DOWNLOAD_TIMEOUT_MS } from '../earlyAssets';
 import { FreeKickScene } from './FreeKickScene';
 import type { PlaygroundLink } from './playgroundLink';
+import type { TournamentLink } from '../tournament/link';
 
 // The Free Kick game: its own portrait canvas (the match is landscape).
 // EXPAND keeps the whole 720x1280 view visible and shows more around it on
@@ -12,7 +13,8 @@ export function createFreeKickGame(
   practice = false,
   level = 1,
   playground: PlaygroundLink | null = null,
-  practiceRound: number | null = null
+  practiceRound: number | null = null,
+  tournament: TournamentLink | null = null
 ) {
   const box = document.getElementById('freekick');
   if (!box) throw new Error('#freekick container missing');
@@ -39,6 +41,7 @@ export function createFreeKickGame(
         instance.registry.set('freekickPracticeLevel', level);
         instance.registry.set('freekickPlayground', playground);
         instance.registry.set('freekickPracticeRound', practiceRound);
+        instance.registry.set('freekickTournament', tournament);
       },
     },
     scene: [FreeKickScene],

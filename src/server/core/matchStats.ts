@@ -75,8 +75,11 @@ export function readStats(
       goalsFor < (config.startGoalsFor ?? 0))
   )
     return 'Invalid result';
+  // Hits come quicker than goals: one a second at most.
   const maxGoals = trustedSaved
     ? MAX_GOALS
+    : config?.dailyMode === 'target'
+      ? Math.min(MAX_GOALS, config.durationSec)
     : Math.ceil(matchLengthSec(config) / MIN_SEC_PER_GOAL);
   if (
     goalsFor > maxGoals + (config?.startGoalsFor ?? 0) ||
@@ -116,6 +119,8 @@ export function readStats(
     (elapsedSec === null || elapsedSec === undefined || elapsedSec < 1)
   )
     return 'Invalid challenge time';
+  if (dailyMode === 'target' && (goalsAgainst !== 0 || goalsFor > shots))
+    return 'Invalid Target result';
   if (dailyMode === 'survival') {
     if (
       goalsFor > goalLimit ||
@@ -130,6 +135,21 @@ export function readStats(
       (elapsedSec ?? 0) < config.durationSec - 1
     )
       return 'Rampage must finish at a goal limit or the whistle';
+  } else if (dailyMode === 'turndown') {
+    const out = DAILY.turndownGoals;
+    if (
+      goalsFor > out ||
+      goalsAgainst > out ||
+      (goalsFor === out && goalsAgainst === out)
+    )
+      return 'Invalid Turndown result';
+    if (
+      config &&
+      goalsFor < out &&
+      goalsAgainst < out &&
+      (elapsedSec ?? 0) < config.durationSec - 1
+    )
+      return 'Turndown must finish at one keeper left or the whistle';
   } else if (dailyMode && config && (elapsedSec ?? 0) < config.durationSec - 1)
     return 'Challenge must reach the whistle';
   const rawSpeed = Reflect.get(body, 'fastestGoalKmh');

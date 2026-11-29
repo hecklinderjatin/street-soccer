@@ -1,5 +1,6 @@
 import { chaosLabel } from './chaos';
 import type { DailyMode, MatchConfig, Difficulty } from './types';
+import type { FormationSpot } from './tuning';
 import { DIFFICULTIES } from './types';
 import { DAILY, TACTICS } from './tuning';
 import type { MatchStats, DailyLeadersResponse } from './api';
@@ -9,12 +10,16 @@ export const DAILY_MODES: readonly DailyMode[] = [
   'hold-lead',
   'survival',
   'chaos',
+  'turndown',
+  'target',
 ];
 export const DAILY_LABEL: Record<DailyMode, string> = {
   comeback: 'COMEBACK',
   'hold-lead': 'SHIELD',
   survival: 'RAMPAGE',
   chaos: 'CHAOS',
+  turndown: 'TURNDOWN',
+  target: 'TARGET',
 };
 export const parseDailyMode = (value: unknown) =>
   DAILY_MODES.find((mode) => mode === value);
@@ -28,7 +33,22 @@ export const challengeCleared = (
   away: number,
   goals: number = DAILY.survivalGoals,
   conceded: number = DAILY.survivalConceded
-) => (mode === 'survival' ? home >= goals && away < conceded : home > away);
+) =>
+  // Target Practice has no pass mark: every finished run ranks.
+  mode === 'target' ||
+  (mode === 'survival' ? home >= goals && away < conceded : home > away);
+// Modes where only winners rank, fastest first (fewer conceded breaks ties).
+export const isRaceMode = (mode: DailyMode | undefined) =>
+  mode === 'survival' || mode === 'turndown';
+// Which outfielder Turndown removes next: defenders, then midfielders, then
+// forwards; the last slot (the kickoff forward) goes last.
+export function eliminationIndex(shape: readonly FormationSpot[]) {
+  for (const line of ['def', 'mid', 'fwd']) {
+    const index = shape.findIndex((spot) => spot.line === line);
+    if (index >= 0) return index;
+  }
+  return -1;
+}
 export const survivalDifficulty = (goals: number) =>
   DIFFICULTIES[
     Math.min(DIFFICULTIES.length - 1, Math.max(0, Math.floor(goals)))
@@ -57,6 +77,14 @@ export const survivalReceiptMinimum = (config: MatchConfig) =>
     Math.min(survivalLimits(config).goals, survivalLimits(config).conceded) *
       DAILY.minSecPerTerminalGoal
   );
+// The shortest real time a race run can be reported in (it may end before
+// the whistle); null for modes that run the full match.
+export const raceReceiptMinimum = (config: MatchConfig) =>
+  config.dailyMode === 'survival'
+    ? survivalReceiptMinimum(config)
+    : config.dailyMode === 'turndown'
+      ? DAILY.turndownGoals * DAILY.minSecPerTerminalGoal
+      : null;
 export function survivalRange(config: Pick<MatchConfig, 'survivalGoals'>) {
   const last = survivalDifficulty(
     survivalLimits(config).goals - 1
@@ -77,6 +105,10 @@ export function dailyObjective(config: MatchConfig) {
     return `${chaosLabel(config)}. Both teams. Win in regulation.`;
   if (config.dailyMode === 'survival')
     return `Score ${survivalLimits(config).goals} to win. Concede ${survivalLimits(config).conceded} and the run ends.`;
+  if (config.dailyMode === 'target')
+    return 'Hit the targets on the far wall, one at a time. Most hits before time runs out wins.';
+  if (config.dailyMode === 'turndown')
+    return `Each goal removes an outfielder from the team that concedes. Leave them only the keeper. At ${DAILY.turndownCapSec / 60}:00, more players wins.`;
   if (config.dailyMode === 'hold-lead')
     return `Protect a ${config.startGoalsFor ?? 0}-0 lead. Finish ahead. No extra time.`;
   if (config.dailyMode === 'comeback')
@@ -94,7 +126,7 @@ export function dailyPlans(
   const chasing = score.away < score.home;
   const late = clock <= config.durationSec * DAILY.lateShare;
   const away =
-    !mode || mode === 'survival' || mode === 'chaos'
+    !mode || mode === 'survival' || mode === 'chaos' || mode === 'turndown' || mode === 'target'
       ? 'balanced'
       : score.away > score.home
         ? 'defensive'
@@ -116,7 +148,10 @@ export function dailyPlans(
 
 // The server uses this for both saved ordering and the returned board.
 export function resultRankScore(stats: MatchStats) {
-  if (stats.dailyMode === 'survival')
+  // Most hits, then the fewest shots it took.
+  if (stats.dailyMode === 'target')
+    return stats.goalsFor * 10_000 + (9_999 - stats.shots);
+  if (isRaceMode(stats.dailyMode))
     return stats.cleared
       ? 1e9 +
           (1000 - (stats.elapsedSec ?? 1000)) * 1000 +
@@ -128,9 +163,12 @@ export function resultRankScore(stats: MatchStats) {
 }
 
 export function resultLabel(stats: MatchStats) {
+  const sec = stats.elapsedSec ?? 0;
+  const time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  if (stats.dailyMode === 'target')
+    return `${stats.goalsFor} HITS / ${stats.shots} SHOTS`;
+  if (stats.dailyMode === 'turndown' && stats.cleared) return time;
   if (stats.dailyMode === 'survival') {
-    const sec = stats.elapsedSec ?? 0;
-    const time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
     return stats.cleared
       ? time
       : `${stats.goalsFor}/${stats.survivalGoals ?? DAILY.survivalGoals} ${time}`;
@@ -159,7 +197,7 @@ export function rankSurvivalFinishers(
 ): DailyLeadersResponse {
   const best = new Map<string, MatchStats>();
   for (const row of rows) {
-    if (row.stats.dailyMode !== 'survival' || !row.stats.cleared) continue;
+    if (!isRaceMode(row.stats.dailyMode) || !row.stats.cleared) continue;
     const previous = best.get(row.username);
     if (!previous || resultRankScore(row.stats) > resultRankScore(previous))
       best.set(row.username, row.stats);

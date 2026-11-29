@@ -5,9 +5,21 @@ import {
   type FreeKickChallengeConfig,
 } from './freeKickChallenge';
 import { FREE_KICK as FK, GOAL_FEEDBACK } from './tuning';
+import { penaltyScore, shootout } from './penalty';
 
 export type FreeKickStats = {
-  mode: 'play' | 'challenge' | 'infinity' | 'custom'; // play is accepted only when reading historical receipts; API rejects it
+  // play is accepted only when reading historical receipts; API rejects it
+  mode:
+    | 'play'
+    | 'challenge'
+    | 'infinity'
+    | 'shrink'
+    | 'target'
+    | 'penalty'
+    | 'custom';
+  // Penalty only: the computer's goals and kicks (greatSaves: your saves).
+  conceded?: number;
+  faced?: number;
   score: number;
   goals: number;
   shots: number;
@@ -69,6 +81,9 @@ export function readFreeKickStats(
     mode !== 'play' &&
     mode !== 'challenge' &&
     mode !== 'infinity' &&
+    mode !== 'shrink' &&
+    mode !== 'target' &&
+    mode !== 'penalty' &&
     mode !== 'custom'
   )
     return null;
@@ -111,6 +126,43 @@ export function readFreeKickStats(
     (goals > 0 && fastestGoalKmh === 0)
   )
     return null;
+  // A shootout: it must be over, and the score is the win's ranking value.
+  if (mode === 'penalty') {
+    const conceded = integer('conceded', 1000),
+      faced = integer('faced', 1000);
+    if (!challenge || conceded === null || faced === null) return null;
+    const state = shootout(challenge.goals, {
+      goals,
+      shots,
+      conceded,
+      faced,
+    });
+    if (
+      state === 'open' ||
+      (faced !== shots && faced !== shots - 1) ||
+      goals > shots ||
+      conceded + greatSaves > faced ||
+      bestStreak > goals ||
+      level !== challengeRoundLevel(challenge.difficulty) ||
+      score !==
+        (state === 'won' ? penaltyScore(goals - conceded, greatSaves) : 0)
+    )
+      return null;
+    return {
+      mode,
+      score,
+      goals,
+      shots,
+      bestStreak,
+      level,
+      fastestGoalKmh,
+      elapsedSec,
+      greatSaves,
+      xg: 0,
+      conceded,
+      faced,
+    };
+  }
   if (
     (mode === 'play' && shots !== goals + FK.lives + greatSaves) ||
     bestStreak > goals ||
@@ -127,7 +179,10 @@ export function readFreeKickStats(
       level !== freeKickRoundLevel(challenge, goals)
     )
       return null;
-  } else if (mode === 'infinity' && challenge) {
+  } else if (
+    (mode === 'infinity' || mode === 'shrink' || mode === 'target') &&
+    challenge
+  ) {
     if (
       greatSaves !== 0 ||
       shots !== goals + challenge.lives ||

@@ -3,8 +3,10 @@ import {
   dailyObjective,
   resultLabel,
   survivalLimits,
+  isRaceMode,
   survivalProgression,
 } from '../../shared/dailyMode';
+import { playerName } from '../playerName';
 import type {
   DailyLeadersResponse,
   SpeedLeadersResponse,
@@ -56,9 +58,9 @@ export function createMobileLobby(
   };
   element.classList.toggle('is-casual', type === 'casual');
   element.classList.toggle('is-daily-template', Boolean(config.dailyMode));
-  if (config.dailyMode === 'survival')
+  if (isRaceMode(config.dailyMode))
     get('.mobile-board-match').textContent = 'FASTEST CLEARS';
-  if (config.dailyMode === 'survival')
+  if (isRaceMode(config.dailyMode))
     get('.mobile-board-heading > strong').textContent = 'FASTEST CLEARS';
   get('.mobile-match-tag').textContent = config.dailyMode
     ? DAILY_LABEL[config.dailyMode]
@@ -85,13 +87,24 @@ export function createMobileLobby(
     get('.mobile-difficulty').title = description;
     get('.mobile-difficulty').setAttribute('aria-label', description);
   }
+  if (config.dailyMode === 'target') {
+    get('.mobile-home').textContent = playerName();
+    get('.mobile-away').textContent = 'THE WALL';
+    get('.mobile-formations').textContent = 'ONE PLAYER  -  ONE TARGET AT A TIME';
+    get('.mobile-difficulty').textContent = 'TARGETS';
+    get('.mobile-match-facts small').textContent = 'GOAL';
+    get('.mobile-board-match').textContent = 'MOST HITS';
+    get('.mobile-board-speed').textContent = 'FASTEST HITS';
+  }
   get('.mobile-time').hidden = type === 'casual';
   get('.mobile-difficulty').hidden = type === 'casual';
   get('.preview-custom').hidden = type !== 'casual';
   if (config.dailyMode === 'survival')
     get('.mobile-match-facts small').textContent = 'GOALS / LIVES';
   get('.mobile-start').textContent =
-    config.dailyMode === 'survival'
+    config.dailyMode === 'target'
+      ? 'MOST HITS'
+      : config.dailyMode === 'survival'
       ? `${survivalLimits(config).goals} / ${survivalLimits(config).conceded}`
       : `${config.startGoalsFor ?? 0} – ${config.startGoalsAgainst}`;
   get('.mobile-challenge').textContent =
@@ -170,7 +183,7 @@ export function createMobileLobby(
         li.textContent =
           typeof data === 'string'
             ? data
-            : config.dailyMode === 'survival'
+            : isRaceMode(config.dailyMode)
               ? 'No finishers yet. Set the first time!'
               : 'No scores yet. Set the first!';
         list.append(li);
@@ -186,7 +199,7 @@ export function createMobileLobby(
         get('.mobile-board-sheet header > strong'),
         speed
           ? '7-DAY FASTEST GOALS'
-          : config.dailyMode === 'survival'
+          : isRaceMode(config.dailyMode)
             ? '7-DAY FASTEST CLEARS'
             : '7-DAY LEADERBOARD'
       );

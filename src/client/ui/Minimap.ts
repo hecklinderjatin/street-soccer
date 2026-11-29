@@ -20,6 +20,7 @@ export type MinimapState = {
   dots: MinimapDot[]; // every player, updated in place by the Match scene
   ballX: number;
   ballY: number;
+  targetX?: number | undefined; // Target Practice: where on the far wall it is
 };
 
 const SCALE = 0.1; // screen px per world px
@@ -77,6 +78,11 @@ export class Minimap {
         g.fillStyle(d.color, 1);
         g.fillRect(sx - size / 2, sy - size / 2, size, size);
       }
+    if (state.targetX !== undefined) {
+      const mark = at(state.targetX, 0);
+      g.fillStyle(PAL.black, 1).fillRect(mark.sx - 9, mark.sy - 6, 18, 10);
+      g.fillStyle(PAL.red, 1).fillRect(mark.sx - 7, mark.sy - 4, 14, 6);
+    }
     const { sx, sy } = at(state.ballX, state.ballY);
     g.fillStyle(PAL.black, 1).fillRect(
       sx - BALL / 2 - 1,

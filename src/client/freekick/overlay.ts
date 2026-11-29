@@ -8,6 +8,7 @@ import {
   type FreeKickChallengeConfig,
 } from '../../shared/freeKickChallenge';
 import { DIFFICULTY_LABEL } from '../../shared/types';
+import { modsLabel } from '../../shared/freeKickCustom';
 import { BODY, CARD, tag, tile } from '../ui/infoCard';
 import { PAL, PX } from '../ui/palette';
 import { pixelText } from '../ui/pixelFont';
@@ -171,7 +172,13 @@ function detailsPage(
       practice
         ? 'UNRANKED PRACTICE'
         : challenge
-          ? challenge.mode === 'infinity'
+          ? challenge.mode === 'penalty'
+            ? `${DIFFICULTY_LABEL[challenge.difficulty]} PENALTY SHOOTOUT`
+          : challenge.mode === 'target'
+            ? 'HIT THE TARGET'
+          : challenge.mode === 'shrink'
+            ? `${DIFFICULTY_LABEL[challenge.difficulty]} SHRINK`
+          : challenge.mode === 'infinity'
             ? `${freeKickSkill(options.level)} - INFINITY`
             : challenge.mode === 'custom'
               ? `${DIFFICULTY_LABEL[challenge.difficulty]} PLAYGROUND`
@@ -186,6 +193,12 @@ function detailsPage(
       'MODE',
       practice
         ? 'PRACTICE'
+        : challenge?.mode === 'penalty'
+          ? 'PENALTY'
+        : challenge?.mode === 'target'
+          ? 'TARGET'
+        : challenge?.mode === 'shrink'
+          ? 'SHRINK'
         : challenge?.mode === 'infinity'
           ? 'INFINITY'
           : challenge?.mode === 'custom'
@@ -203,7 +216,11 @@ function detailsPage(
     challenge
       ? [
           'TARGET',
-          challenge.mode === 'infinity'
+          challenge.mode === 'penalty'
+            ? 'WIN IT'
+          : challenge.mode === 'shrink' || challenge.mode === 'target'
+            ? 'MOST GOALS'
+          : challenge.mode === 'infinity'
             ? 'INFINITY'
             : challenge.mode === 'custom'
               ? '1 GOAL'
@@ -212,6 +229,8 @@ function detailsPage(
       : ['LEVEL UP', practice ? 'FIXED LEVEL' : `${FK.goalsPerLevel} GOALS`],
     ['RECORDS', practice ? 'UNRANKED' : '7 DAYS'],
   ];
+  if (challenge?.mode === 'penalty')
+    entries[1] = ['KICKS EACH', String(challenge.goals)];
   const gap = 16;
   const tileW = (inner - gap) / 2;
   for (const [i, [label, value]] of entries.entries()) {
@@ -232,12 +251,34 @@ function detailsPage(
       ]
     : challenge?.mode === 'custom'
       ? [
-          'A kick built by a player in the Playground.',
+          (challenge.custom && modsLabel(challenge.custom)
+            ? `Mods: ${modsLabel(challenge.custom).toLowerCase()}. Time your shot.`
+            : 'A kick built by a player in the Playground.'),
           'Everyone faces the same spot, wall and keeper.',
           'Retry until you score: misses cost no life.',
           'Timer includes aiming, misses and pauses.',
           'Play Again starts a fresh timer. Your fastest run ranks.',
         ]
+      : challenge?.mode === 'penalty'
+        ? [
+            `You shoot first, then take turns: ${challenge.goals} each.`,
+            'Save turns: swipe as they kick. Up jumps.',
+            'Level after that: sudden death until someone leads.',
+            'It ends early when nobody can catch up.',
+            'Only wins rank: goal difference, then saves.',
+          ]
+      : challenge?.mode === 'target'
+        ? [
+            `Hit as many targets as possible with ${challenge.lives} lives.`,
+            'No keeper or wall. Only a shot through the ring counts.',
+            'Rings shrink and obstacles join. A miss costs a life.',
+          ]
+      : challenge?.mode === 'shrink'
+        ? [
+            `Score as many goals as possible with ${challenge.lives} lives.`,
+            'The goal gets smaller after every goal, down to a minimum size.',
+            'A miss costs a life and retries the same kick.',
+          ]
       : infinity && challenge
         ? [
             `Score as many goals as possible with ${challenge.lives} lives.`,
@@ -329,6 +370,10 @@ function helpPage(
         : challenge
           ? challenge.mode === 'custom'
             ? 'Misses and pauses count until you score. Play Again or Restart starts a fresh timed run.'
+            : challenge.mode === 'target'
+              ? `${challenge.lives} lives. Score through the ring. Every miss costs a life and retries the same target. Most goals wins.`
+            : challenge.mode === 'shrink'
+              ? `${challenge.lives} lives. Every miss costs one and retries the kick. Each goal shrinks the goal. Most goals wins.`
             : challenge.mode === 'infinity'
               ? `${challenge.lives} lives. Every miss costs one. Two goals per level: Easy to Pro, then keep scoring until lives run out.`
               : `${challenge.lives} ${challenge.lives === 1 ? 'life' : 'lives'}, ${challenge.goals} goals to win. A miss costs a life. Each goal advances the fixed sequence.`
@@ -349,6 +394,24 @@ function helpPage(
             : 'Low XG spots pay more. A high XGOT finish pays up to 3x. A great save costs no life.',
     ],
   ];
+  // A shootout has no lives or points: how to save, and how it is decided.
+  if (challenge?.mode === 'penalty')
+    sections.splice(
+      3,
+      3,
+      [
+        '4. SAVE IT',
+        'Swipe as they kick. Longer reaches further, angled up dives high, straight up jumps. One dive a kick.',
+      ],
+      [
+        '5. READ THE TAKER',
+        'Their eyes hint where it is going, but can bluff. Dive too early and they shoot the other way.',
+      ],
+      [
+        '6. THE SHOOTOUT',
+        'Kicks each, then sudden death. Only wins rank: goal difference, then saves.',
+      ]
+    );
   const sectionH = 134;
   const top = card.y + 150;
   for (const [i, [heading, body]] of sections.entries()) {

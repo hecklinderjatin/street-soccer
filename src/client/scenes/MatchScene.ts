@@ -17,11 +17,19 @@ import {
   startScore,
   survivalLimits,
   survivalUpgrade,
+  eliminationIndex,
 } from '../../shared/dailyMode';
+import {
+  hitsTarget,
+  targetAt,
+  type WallTarget,
+} from '../../shared/targetPractice';
+import { TargetMark } from '../render/TargetMark';
 import { qualifyingGoal, goalStyle } from '../../shared/goalSpeed';
 import { recordGoalSpeed } from '../goalRecords';
 import { trackGame } from '../gameCount';
 import Phaser from 'phaser';
+import { context } from '@devvit/web/client';
 import {
   AI,
   CHAOS,
@@ -42,6 +50,7 @@ import {
   STICK,
   TACKLE,
   TACTICS,
+  TARGET,
   VIEW,
   type FormationSpot,
 } from '../../shared/tuning';
@@ -172,6 +181,9 @@ export class MatchScene extends Phaser.Scene {
   private overSoundPlayed = false;
   private config!: MatchConfig;
   // Outfield spots of each side's formation (the away side mirrors its own).
+  private keepers: Player[] = []; // those on the pitch
+  private target: WallTarget | null = null;
+  private targetMark: TargetMark | null = null;
   private homeShape: readonly FormationSpot[] = FORMATIONS['2-1-1'];
   private awayShape: readonly FormationSpot[] = FORMATIONS['2-1-1'];
   private readonly fixed = new FixedStep();
@@ -274,7 +286,10 @@ export class MatchScene extends Phaser.Scene {
     this.measure = undefined;
     this.demo = demo === true;
     this.config = config;
-    this.rules = chaosRules(config);
+    // The menu's demo match plays a normal game, except on a Target
+    // Practice post, where it previews that mode.
+    this.rules =
+      this.demo && !this.practice ? NORMAL_RULES : chaosRules(config);
     this.weather = null;
     this.rematch = rematch === true;
     this.journey = null;
@@ -323,6 +338,7 @@ export class MatchScene extends Phaser.Scene {
     this.goalTag = '';
     this.goalSpeedKmh = 0;
     this.goalRecord = '';
+    this.target = null;
     this.startSoundPlayed = false;
     this.overSoundPlayed = false;
   }
@@ -379,7 +395,10 @@ export class MatchScene extends Phaser.Scene {
     // Court first: painted and shown from the first frame (no downloads
     // needed); the players join when their art is in.
     for (const [, paint] of PAINT_STEPS) paint(this);
-    this.court = new Court(this, this.rules.pitch);
+    this.court = this.practice
+      ? new Court(this, PITCH, true)
+      : new Court(this, this.rules.pitch);
+    this.targetMark = this.practice ? new TargetMark(this) : null;
     this.weather = new ChaosWeather(this, this.rules);
     this.rig = new CameraRig(this.projector);
     this.rig.snapTo(PITCH.width / 2, PITCH.height / 2);
@@ -481,8 +500,20 @@ export class MatchScene extends Phaser.Scene {
           away.jersey
         )
     );
+    this.keepers = [this.homeKeeper, this.awayKeeper];
+    if (this.practice) {
+      // Only our forward plays: no teammates, opponents or keepers.
+      const forward = this.home.pop();
+      for (const p of [...this.home, ...this.away, ...this.keepers])
+        p.destroy();
+      this.home = forward ? [forward] : [];
+      this.away = [];
+      this.homeShape = this.homeShape.slice(-1);
+      this.keepers = [];
+      this.target = targetAt(this.targetSeed(), 0);
+    }
     this.outfield = [...this.home, ...this.away];
-    this.everyone = [...this.outfield, this.homeKeeper, this.awayKeeper];
+    this.everyone = [...this.outfield, ...this.keepers];
     for (const player of this.everyone) player.rules = this.rules;
     this.ball = new Ball(this);
     this.ball.rules = this.rules;
@@ -751,15 +782,20 @@ export class MatchScene extends Phaser.Scene {
     this.rig.setBallInAir(
       b.z > BALL.inAirZoomHeight && b.speed > BALL.inAirZoomSpeed
     );
-    this.rig.update(realDt, {
-      ballX: b.renderX,
-      ballY: b.renderY,
-      ballVx: b.vx,
-      ballVy: b.vy,
-      playerX: this.controlled.renderX,
-      playerY: this.controlled.renderY,
-      celebrant: this.celebrantFocus(),
-    });
+    this.rig.update(
+      realDt,
+      this.target
+        ? this.practiceFocus(this.target)
+        : {
+            ballX: b.renderX,
+            ballY: b.renderY,
+            ballVx: b.vx,
+            ballVy: b.vy,
+            playerX: this.controlled.renderX,
+            playerY: this.controlled.renderY,
+            celebrant: this.celebrantFocus(),
+          }
+    );
 
     const t = time / 1000;
     this.court.update(
@@ -769,6 +805,7 @@ export class MatchScene extends Phaser.Scene {
         this.flow.phase === 'kickoff' &&
         this.flow.phaseTime < 1.2
     );
+    if (this.target) this.targetMark?.draw(this.projector, this.target);
     this.weather?.update(this.projector, this.everyone, this.simTime);
     for (const p of this.everyone) p.render(this.projector, t, this.simTime);
     b.render(this.projector, realDt * timeScale);
@@ -796,9 +833,11 @@ export class MatchScene extends Phaser.Scene {
     // Fairness: the team behind on the scoreboard gets its breath back faster.
     const score = this.flow.score;
     const regen = (p: Player) =>
-      score[p.team] < score[p.team === 'home' ? 'away' : 'home']
-        ? STAMINA.trailingRegen
-        : 1;
+      this.practice
+        ? TARGET.staminaRegen
+        : score[p.team] < score[p.team === 'home' ? 'away' : 'home']
+          ? STAMINA.trailingRegen
+          : 1;
     if (!aiOn) this.liveSince = Infinity;
     else if (this.liveSince === Infinity) this.liveSince = t;
     const homeView = this.teamView('home');
@@ -824,6 +863,8 @@ export class MatchScene extends Phaser.Scene {
         ? STAND_STILL
         : human
           ? this.humanSteer(p)
+          : aiOn && this.practice
+            ? this.demoShooterSteer(p)
           : aiOn
             ? (p.team === 'home' ? this.homeBrain : this.awayBrain).steer(
                 p,
@@ -856,7 +897,7 @@ export class MatchScene extends Phaser.Scene {
     // AI (keeper.ts): positioning, claiming, rushing out (keeperStick) and
     // dives at shots or at a carrier's feet (cpuKeeperReact, with its
     // level's reaction time; ours plays at normal).
-    for (const k of [this.homeKeeper, this.awayKeeper]) {
+    for (const k of this.keepers) {
       const home = k.team === 'home';
       const level = home ? LEVELS.normal : LEVELS[this.botDifficulty];
       if ((this.demo || k !== this.controlled) && !frozen)
@@ -897,7 +938,7 @@ export class MatchScene extends Phaser.Scene {
       );
     // Keepers may leave their box (playing with their feet), but not while
     // holding the ball in their hands.
-    for (const k of [this.homeKeeper, this.awayKeeper]) {
+    for (const k of this.keepers) {
       if (k.holding) keepInBox(k);
       else
         [k.x, k.y] = constrainMove(
@@ -950,7 +991,7 @@ export class MatchScene extends Phaser.Scene {
         this.flow.onTouch();
         this.clearReceivers(); // a deflected pass is anyone's
       }
-      for (const keeper of [this.homeKeeper, this.awayKeeper]) {
+      for (const keeper of this.keepers) {
         const home = keeper.team === 'home';
         const human = !this.demo && keeper === this.controlled;
         const event = stepKeeperHands(
@@ -987,6 +1028,7 @@ export class MatchScene extends Phaser.Scene {
       }
     }
 
+    if (this.practice) this.checkTarget();
     const contact = collideBall(ball);
     if (contact.goal !== 0) {
       ball.pendingShot = false;
@@ -1068,7 +1110,8 @@ export class MatchScene extends Phaser.Scene {
       )
         this.cpuKickoff(t);
       if (!this.demo) this.stepActions(t);
-      this.stepAiCarriers(t);
+      if (!this.practice) this.stepAiCarriers(t);
+      else if (this.demo) this.demoShoot(t);
     }
     this.flow.tickClock(dt);
   }
@@ -1168,7 +1211,7 @@ export class MatchScene extends Phaser.Scene {
       if (this.passChargeSince !== null && !controls.isHeld(1)) {
         const held = realNow() - this.passChargeSince;
         this.passChargeSince = null;
-        const receiver = choosePassTarget(c, this.home, controls.move);
+        const receiver = this.passTargetFor(c);
         if (receiver)
           this.pendingPass = {
             passer: c,
@@ -1227,12 +1270,15 @@ export class MatchScene extends Phaser.Scene {
           held <= SHOOT.tapMaxSec ? 0 : clamp(held / SHOOT.chargeSec, 0, 1);
         this.chargeSince = null;
         this.passChargeSince = null;
-        const aim = assistedShotDirection(
-          c,
-          controls.move,
-          this.keeperFacing(c),
-          Math.random
-        );
+        // No goal, so no finishing assist in Target Practice.
+        const aim = this.practice
+          ? shotDirection(c, controls.move)
+          : assistedShotDirection(
+              c,
+              controls.move,
+              this.keeperFacing(c),
+              Math.random
+            );
         kickShot(
           ball,
           c,
@@ -1304,7 +1350,7 @@ export class MatchScene extends Phaser.Scene {
 
     if (fresh(1)) {
       controls.consume(1);
-      const receiver = choosePassTarget(k, this.home, controls.move);
+      const receiver = this.passTargetFor(k);
       if (receiver) {
         kickPass(ball, k, receiver, [], Math.random);
         ball.vz = KEEPER.throwLift;
@@ -1406,6 +1452,121 @@ export class MatchScene extends Phaser.Scene {
     this.ball.lastTouch = keeper;
     keeper.holding = true;
     if (keeper === this.homeKeeper) this.setControlled(keeper);
+  }
+
+  // Who our PASS goes to. Our only outfielder left (Turndown) has just the
+  // keeper, whichever way it aims; without this its kickoff can't be taken.
+  private passTargetFor(passer: Player) {
+    if (this.practice) return null;
+    return this.home.every((p) => p === passer)
+      ? this.homeKeeper
+      : choosePassTarget(passer, this.home, this.controls.move);
+  }
+
+  // Every player on a post gets the same targets in the same order. The
+  // preview has its own, so watching it gives nothing away.
+  private targetSeed() {
+    const seed = context?.postId ?? 'practice';
+    return this.demo ? `${seed}:preview` : seed;
+  }
+
+  // The preview's player: fetch the ball, line up, walk in, shoot.
+  private demoShooterSteer(p: Player) {
+    const target = this.target;
+    if (!target) return STAND_STILL;
+    let x = this.ball.x;
+    let y = this.ball.y;
+    let r = 1;
+    if (this.ball.owner === p) {
+      const linedUp =
+        Math.abs(p.x - target.x) < 40 &&
+        p.y > TARGET.demoShotY - 20 &&
+        p.y < TARGET.demoShotY + TARGET.demoRunUp + 20;
+      x = target.x;
+      y = linedUp ? 0 : TARGET.demoShotY + TARGET.demoRunUp;
+      if (linedUp) r = TARGET.demoPace;
+    }
+    const d = Math.hypot(x - p.x, y - p.y) || 1;
+    return {
+      move: { x: (x - p.x) / d, y: (y - p.y) / d, r },
+      sprint: false,
+    };
+  }
+
+  private demoShoot(t: number) {
+    const ball = this.ball;
+    const p = this.forward;
+    const target = this.target;
+    if (
+      !target ||
+      ball.owner !== p ||
+      p.y > TARGET.demoShotY ||
+      Math.abs(p.x - target.x) >= 40 ||
+      Math.abs(angleDiff(p.heading, -Math.PI / 2)) > 15 * DEG
+    )
+      return;
+    const aim = Math.atan2(-ball.y, target.x - ball.x);
+    kickShot(
+      ball,
+      p,
+      { x: Math.cos(aim), y: Math.sin(aim), r: 1 },
+      TARGET.demoCharge,
+      [],
+      Math.random
+    );
+    releaseBall(ball, p, t);
+    p.playShoot();
+  }
+
+  // Before the walls turn the ball back: did a shot just reach the far wall?
+  // Only a loose ball that was shot counts, and only at its first touch.
+  private checkTarget() {
+    const ball = this.ball;
+    if (ball.y >= BALL.radius) return;
+    const strike = ball.owner ? null : ball.goalStrike;
+    ball.goalStrike = null;
+    if (!strike || !this.target || this.flow.phase !== 'live') return;
+    const from = { x: ball.prevX, y: ball.prevY, z: ball.prevZ };
+    if (!hitsTarget(from, ball, this.target)) return;
+    this.flow.onTargetHit();
+    const hit = qualifyingGoal(strike, 'home');
+    if (hit) {
+      this.fastestGoalKmh = Math.max(this.fastestGoalKmh, hit.kmh);
+    }
+    this.target = targetAt(this.targetSeed(), this.flow.score.home);
+    if (
+      !this.demo &&
+      this.cache.audio.exists('goal-celebration') &&
+      !this.sound.locked
+    ) {
+      this.sound.stopByKey('goal-celebration');
+      this.sound.play('goal-celebration', {
+        volume: GOAL_FEEDBACK.celebrationVolume,
+      });
+    }
+  }
+
+  // Keeps the far wall in view, leaning toward the target without losing
+  // the player.
+  private practiceFocus(target: WallTarget) {
+    const p = this.controlled;
+    // The narrow preview card stays on the player.
+    const reach = this.demo ? 0 : TARGET.cameraReachX;
+    const x = clamp(
+      (p.renderX + target.x) / 2,
+      p.renderX - reach,
+      p.renderX + reach
+    );
+    const y = Math.max(TARGET.cameraY, p.renderY - TARGET.cameraBehind);
+    return {
+      ballX: x,
+      ballY: y,
+      ballVx: 0,
+      ballVy: 0,
+      playerX: x,
+      playerY: y,
+      celebrant: null,
+    };
   }
 
   private nearestOutfielder(x: number, y: number, except?: Player) {
@@ -1761,10 +1922,11 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private clearReceivers() {
-    for (const p of this.outfield) p.receiving = false;
+    for (const p of this.everyone) p.receiving = false;
   }
 
   private opponentsOf(p: Player) {
+    if (this.practice) return [];
     return p.team === 'home'
       ? [...this.away, this.awayKeeper]
       : [...this.home, this.homeKeeper];
@@ -1854,7 +2016,52 @@ export class MatchScene extends Phaser.Scene {
     this.pendingTactic = '';
   }
 
+  // Turndown: each team is one outfielder short per goal it has conceded
+  // (applied at the kickoff after the celebration). The menu's demo match
+  // restarts with the same players, so it keeps them all.
+  private applyTurndown() {
+    if (this.config.dailyMode !== 'turndown' || this.demo) return;
+    for (const team of ['home', 'away'] as const) {
+      const players = team === 'home' ? this.home : this.away;
+      const conceded = this.flow.score[team === 'home' ? 'away' : 'home'];
+      while (players.length > DAILY.turndownGoals - conceded) {
+        const shape = team === 'home' ? this.homeShape : this.awayShape;
+        const index = eliminationIndex(shape);
+        const [out] = players.splice(index, 1);
+        if (!out) break;
+        const rest = shape.filter((_, i) => i !== index);
+        if (team === 'home') {
+          this.homeShape = rest;
+          this.homeBrain.formation = rest;
+        } else {
+          this.awayShape = rest;
+          this.awayBrain.formation = rest;
+        }
+        this.removePlayer(out);
+      }
+    }
+  }
+
+  // The minimap's dots and the debug labels run parallel to these lists.
+  private removePlayer(out: Player) {
+    const dot = this.everyone.indexOf(out);
+    this.hudState.minimap.dots.splice(dot, 1);
+    this.everyone.splice(dot, 1);
+    const role = this.outfield.indexOf(out);
+    this.roleText.splice(role, 1)[0]?.destroy();
+    this.outfield.splice(role, 1);
+    this.receivingSince.delete(out);
+    this.switchCycle = [];
+    if (this.ball.lastTouch === out) this.ball.lastTouch = null;
+    out.destroy();
+  }
+
+  private get practice() {
+    return this.config.dailyMode === 'target' && this.config.mode !== 'casual';
+  }
+
   private resetForKickoff() {
+    this.applyTurndown();
     const previousDifficulty = this.botDifficulty;
     this.updateDailyTactics(this.simTime, true);
     // Announce the actual upgrade only after the goal scene has finished.
@@ -1886,6 +2093,13 @@ export class MatchScene extends Phaser.Scene {
     );
     // The kicker has the ball at its feet; play (AI, clock) starts with its
     // kickoff pass (MatchFlow.kickedOff).
+    if (this.practice) {
+      // Facing the wall with the ball just ahead.
+      this.forward.placeAt(PITCH.width / 2, TARGET.startY);
+      this.forward.heading = -Math.PI / 2;
+      this.target = targetAt(this.targetSeed(), 0);
+      this.ball.placeAt(PITCH.width / 2, TARGET.startY - 28);
+    }
     gainBall(
       this.ball,
       this.flow.kickoffTeam === 'home' ? this.forward : this.awayForward
@@ -1961,7 +2175,7 @@ export class MatchScene extends Phaser.Scene {
     // A tap's worth of holding is still a normal pass: no gauge yet.
     if (held <= PASS.weightTapSec) return null;
     const charge = passWeight(held);
-    const target = this.home.find((p) => p.passTarget);
+    const target = [...this.home, this.homeKeeper].find((p) => p.passTarget);
     if (!target)
       return { charge, dir: c.heading, color: PAL.white, ideal: null };
     const ideal = idealPassWeight(
@@ -1987,7 +2201,8 @@ export class MatchScene extends Phaser.Scene {
   private strikeDirection(c: Player) {
     if (c.holding && this.controls.move.r <= STICK.deadZone)
       return c.team === 'home' ? 0 : Math.PI;
-    if (c.role === 'keeper') return shotDirection(c, this.controls.move);
+    if (this.practice || c.role === 'keeper')
+      return shotDirection(c, this.controls.move);
     return assistedShotDirection(
       c,
       this.controls.move,
@@ -2166,9 +2381,10 @@ export class MatchScene extends Phaser.Scene {
     const show =
       this.flow.phase === 'live' && this.ball.owner === c && !this.pendingPass;
     const target = show
-      ? choosePassTarget(c, this.home, this.controls.move)
+      ? this.passTargetFor(c)
       : null;
-    for (const p of this.home) p.passTarget = p === target;
+    for (const p of [...this.home, this.homeKeeper])
+      p.passTarget = p === target;
   }
 
   private updateHud() {
@@ -2202,7 +2418,11 @@ export class MatchScene extends Phaser.Scene {
             ? 'SHIELD - FINISH AHEAD'
             : this.config.dailyMode === 'comeback'
               ? 'COMEBACK - FINISH AHEAD'
-              : '';
+              : this.config.dailyMode === 'turndown'
+                ? `OUTFIELD ${DAILY.turndownGoals - this.flow.score.away} - ${DAILY.turndownGoals - this.flow.score.home}`
+                : this.config.dailyMode === 'target'
+                  ? `SHOTS ${this.stats.shots}`
+                  : '';
     s.goalCelebration = {
       active: this.flow.phase === 'goal',
       age: this.flow.phaseTime,
@@ -2226,14 +2446,21 @@ export class MatchScene extends Phaser.Scene {
     const hands = keeper && hasBall && this.controlled.holding;
     // Keeper: THROW/KICK in hands, DIVE/SWITCH without the ball, and like an
     // outfielder (PASS/SHOOT) with the ball at its feet outside the box.
-    s.buttons.b1 = hands
+    s.minimap.targetX = this.target?.x;
+    s.buttons.b1 = this.practice
+      ? '' // nobody to pass to or tackle
+      : hands
       ? 'THROW'
       : hasBall
         ? 'PASS'
         : keeper
           ? 'DIVE'
           : 'TACKLE';
-    s.buttons.b2 = hands ? 'KICK' : hasBall ? 'SHOOT' : 'SWITCH';
+    s.buttons.b2 = hands
+      ? 'KICK'
+      : hasBall || this.practice
+        ? 'SHOOT'
+        : 'SWITCH';
     s.buttons.sweetSpot = !hands; // a keeper kick has no over-hit zone
     s.buttons.charge =
       this.chargeSince === null

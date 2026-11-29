@@ -27,7 +27,7 @@ await build({
         globalThis.formFlairFailure = false;
         globalThis.testBoards = {}; globalThis.testHashes = {};
         export const context = { subredditName: 'test' };
-        export const redis = { get: async key => key.startsWith('scorethread:') ? 't1_scores' : undefined, set: async () => {}, del: async () => {}, zRange: async key => globalThis.testBoards[key] ?? [], hGetAll: async key => globalThis.testHashes[key] ?? {} };
+        export const redis = { get: async key => key.startsWith('scorethread:') ? 't1_scores' : undefined, set: async () => {}, del: async () => {}, zAdd: async (key, value) => { (globalThis.testAdded ??= []).push([key, value.member]) }, zRange: async key => globalThis.testBoards[key] ?? [], hGetAll: async key => globalThis.testHashes[key] ?? {} };
         export const reddit = {
           getPostFlairTemplates: async name => {
             if (name !== 'test') throw new Error('Wrong subreddit');
@@ -56,9 +56,16 @@ const daily = await post('/match-type', { matchType: ['daily'] });
 assert.equal(daily.showForm.name, 'dailyModeForm');
 assert.deepEqual(
   daily.showForm.form.fields[0].options.map((o) => o.value),
-  ['comeback', 'hold-lead', 'survival', 'chaos']
+  ['comeback', 'hold-lead', 'survival', 'chaos', 'turndown', 'target']
 );
-for (const mode of ['comeback', 'hold-lead', 'survival', 'chaos']) {
+for (const mode of [
+  'comeback',
+  'hold-lead',
+  'survival',
+  'chaos',
+  'turndown',
+  'target',
+]) {
   const response = await post('/daily-mode', { dailyMode: [mode] });
   const form = response.showForm;
   assert.equal(form.name, 'challengeForm');
@@ -71,8 +78,14 @@ for (const mode of ['comeback', 'hold-lead', 'survival', 'chaos']) {
   form.data.flairId = ['flair-match'];
   assert.deepEqual(form.data.dailyMode, [mode]);
   const names = form.form.fields.map((f) => f.name);
-  assert.equal(names.includes('difficulty'), mode !== 'survival');
-  assert.equal(names.includes('durationSec'), mode !== 'survival');
+  assert.equal(
+    names.includes('difficulty'),
+    mode !== 'survival' && mode !== 'target'
+  );
+  assert.equal(
+    names.includes('durationSec'),
+    mode !== 'survival' && mode !== 'turndown'
+  );
   assert.equal(names.includes('survivalGoals'), mode === 'survival');
   assert.equal(names.includes('survivalConceded'), mode === 'survival');
   assert.equal(names.includes('startGoalsFor'), mode === 'hold-lead');
@@ -183,6 +196,72 @@ assert.equal(globalThis.formPosts.at(-1).postData.freeKick.goals,0);
 assert.match(
   globalThis.formPosts.at(-1).textFallback.text,
   /Free Kick Infinity.*score as many free kicks.*Play Infinity/s
+);
+const shrinkForm = await post('/freekick-mode', { fkMode: ['shrink'] });
+const shrinkNames = shrinkForm.showForm.form.fields.flatMap((f) =>
+  f.type === 'group' ? f.fields.map((x) => x.name) : [f.name]
+);
+for (const name of ['fkKicker', 'fkWall', 'fkLives', 'fkDifficulty'])
+  assert.ok(shrinkNames.includes(name), name);
+for (const name of ['fkGoals', 'fkDistance', 'fkWallDistance', 'durationSec'])
+  assert.ok(!shrinkNames.includes(name), name);
+assert.ok((await post('/challenge-submit', shrinkForm.showForm.data)).navigateTo);
+assert.equal(globalThis.formPosts.at(-1).postData.freeKick.mode, 'shrink');
+assert.match(
+  globalThis.formPosts.at(-1).textFallback.text,
+  /Free Kick Shrink.*gets smaller.*Play Shrink/s
+);
+// Match type Tournament -> Penalty -> its settings -> a 7-day post.
+const tourModes = await post('/match-type', { matchType: ['tournament'] });
+assert.equal(tourModes.showForm.name, 'tournamentModeForm');
+const tourForm = await post('/tournament-mode', { tournamentMode: ['penalty'] });
+const tourFields = tourForm.showForm.form.fields.flatMap((f) =>
+  f.type === 'group' ? f.fields : [f]
+);
+assert.deepEqual(
+  tourFields.filter((f) => f.name.startsWith('fk')).map((f) => [f.name, f.label]),
+  [['fkKicker', 'Your own shirt'], ['fkWall', "Opponent's shirt"]]
+);
+assert.ok((await post('/challenge-submit', tourForm.showForm.data)).navigateTo);
+const tourPost = globalThis.formPosts.at(-1);
+assert.equal(tourPost.postData.matchType, 'tournament');
+assert.equal(tourPost.postData.tournament.mode, 'penalty');
+const daysLeft = (tourPost.postData.tournament.endsAt - Date.now()) / 86_400_000;
+assert.ok(daysLeft > 6.99 && daysLeft <= 7, String(daysLeft));
+assert.equal(tourPost.postData.freeKick.mode, 'penalty');
+assert.equal(tourPost.postData.freeKick.goals, 3);
+assert.match(JSON.stringify(tourPost.textFallback), /Penalty Tournament.*Play Tournament/s);
+assert.ok(globalThis.testAdded.some(([key]) => key === 'tour:open'));
+assert.ok((await post('/tournament-mode', { tournamentMode: ['chess'] })).showToast);
+const penaltyForm = await post('/freekick-mode', { fkMode: ['penalty'] });
+const penaltyNames = penaltyForm.showForm.form.fields.flatMap((f) =>
+  f.type === 'group' ? f.fields.map((g) => g.name) : [f.name]
+);
+for (const name of ['fkKicker', 'fkWall', 'fkGoals', 'fkDifficulty'])
+  assert.ok(penaltyNames.includes(name), name);
+for (const name of ['fkLives', 'fkDistance', 'fkWallDistance', 'homeName'])
+  assert.ok(!penaltyNames.includes(name), name);
+assert.deepEqual(penaltyForm.showForm.data.fkGoals, ['5']);
+assert.ok((await post('/challenge-submit', penaltyForm.showForm.data)).navigateTo);
+assert.equal(globalThis.formPosts.at(-1).postData.freeKick.mode, 'penalty');
+assert.equal(globalThis.formPosts.at(-1).postData.freeKick.goals, 5);
+assert.match(
+  JSON.stringify(globalThis.formPosts.at(-1).textFallback),
+  /Free Kick Penalty.*sudden death.*Play Penalty/s
+);
+const targetForm = await post('/freekick-mode', { fkMode: ['target'] });
+const targetNames = targetForm.showForm.form.fields.flatMap((f) =>
+  f.type === 'group' ? f.fields.map((x) => x.name) : [f.name]
+);
+for (const name of ['fkKicker', 'fkWall', 'fkLives'])
+  assert.ok(targetNames.includes(name), name);
+for (const name of ['fkGoals', 'fkDistance', 'fkWallDistance', 'fkDifficulty'])
+  assert.ok(!targetNames.includes(name), name);
+assert.ok((await post('/challenge-submit', targetForm.showForm.data)).navigateTo);
+assert.equal(globalThis.formPosts.at(-1).postData.freeKick.mode, 'target');
+assert.match(
+  globalThis.formPosts.at(-1).textFallback.text,
+  /Free Kick Target.*through the ring.*Play Target/s
 );
 assert.ok((await post('/freekick-mode',{fkMode:['invalid']})).showToast);
 const badInfinity=await post('/challenge-submit',{...infinityForm.showForm.data,fkLives:['0']});

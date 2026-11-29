@@ -20,7 +20,6 @@ import { Stage } from './Stage';
 import {
   GOAL_X,
   GOAL_Y,
-  POST_HALF,
   STEP,
   ballContact,
   levelFor,
@@ -112,7 +111,9 @@ class FreeKickPreviewScene extends Phaser.Scene {
     this.cam.frame(
       this.setup.spot,
       this.scale.width,
-      this.scale.height * this.visibleRatio()
+      this.scale.height * this.visibleRatio(),
+      1,
+      (this.setup.mods?.movingGoal ?? 'off') === 'off' ? 0 : FK.goalSwayPx
     );
   }
 
@@ -120,15 +121,19 @@ class FreeKickPreviewScene extends Phaser.Scene {
     const config = freeKickChallenge();
     this.setup = postKick(
       config,
-      endlessFreeKick(config) ? this.attempt++ : this.attempt++ % config.goals,
+      config.mode === 'shrink' || config.mode === 'target'
+        ? (this.attempt++ * 3) % 12 // the card shows how the run gets harder
+        : config.mode === 'penalty' || endlessFreeKick(config)
+          ? this.attempt++
+          : this.attempt++ % config.goals,
       context?.postId ?? 'local'
     );
     const contact = ballContact(((this.attempt % 3) - 1) * 0.5, 0.4);
     const band = powerBand(this.setup, contact);
-    this.strike = {
+    this.strike = this.setup.aim?.strike ?? {
       contact,
       power: band ? (band.lo + band.hi) / 2 : FK.defaultPower,
-      targetY: GOAL_Y + (this.attempt % 2 ? -1 : 1) * POST_HALF * 0.7,
+      targetY: GOAL_Y + (this.attempt % 2 ? -1 : 1) * this.setup.goal.half * 0.7,
     };
     this.play = null;
     this.acc = 0;
@@ -144,7 +149,11 @@ class FreeKickPreviewScene extends Phaser.Scene {
     const dt = Math.min(0.05, deltaMs / 1000);
     this.clock += dt;
     if (!this.play && this.stage.hasCast() && this.clock >= this.nextAt)
-      this.play = startPlay(this.setup, this.strike, Math.random);
+      this.play = startPlay(
+        this.setup,
+        { ...this.strike, at: this.clock },
+        Math.random
+      );
     if (this.play && this.resultAt === null) {
       this.acc += dt;
       while (this.acc >= STEP && this.play.outcome === null) {

@@ -25,6 +25,12 @@ export const NORMAL_RULES: ChaosRules = {
   effect: null,
   strength: 100,
 };
+const TARGET_PITCH: PitchGeometry = {
+  ...PITCH,
+  goalMouth: 0,
+  goalHeight: 0,
+  endWallHeight: 100_000, // physics only: nothing goes over it
+};
 export const rulesOf = (entity: { rules?: ChaosRules }) =>
   entity.rules ?? NORMAL_RULES;
 export const parseChaosEffect = (value: unknown) =>
@@ -35,6 +41,9 @@ export function chaosRules(
     'mode' | 'dailyMode' | 'chaosEffect' | 'chaosStrength'
   >
 ): ChaosRules {
+  // Target Practice has no goals: both end walls are solid at any height.
+  if (config.mode !== 'casual' && config.dailyMode === 'target')
+    return { ...NORMAL_RULES, pitch: TARGET_PITCH };
   if (
     config.mode === 'casual' ||
     config.dailyMode !== 'chaos' ||

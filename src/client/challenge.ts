@@ -29,7 +29,7 @@ export function postChallenge(): PostChallenge | null {
 // fetch them.
 export const startingConfig = (): MatchConfig => {
   const data: unknown = context?.postData;
-  if (postType(data) === 'freekick') {
+  if (['freekick', 'tournament'].includes(postType(data))) {
     const fk = postFreeKickChallenge(data);
     const d = DEFAULT_MATCH_CONFIG;
     return {

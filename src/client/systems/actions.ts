@@ -117,10 +117,14 @@ export function kickPass(
   swipe?: SwipeVec
 ) {
   const dist = Math.hypot(receiver.x - ball.x, receiver.y - ball.y);
+  // A pass back to the keeper is always paced to arrive: held or tapped,
+  // falling short would only leave the ball loose in front of our goal.
   const baseSpeed =
-    weight === null
-      ? passSpeed(dist)
-      : passSpeed(weightDistance(weight), PASS.weightMaxSpeed);
+    receiver.role === 'keeper'
+      ? passSpeed(dist, PASS.keeperMaxSpeed)
+      : weight === null
+        ? passSpeed(dist)
+        : passSpeed(weightDistance(weight), PASS.weightMaxSpeed);
   const shape =
     swipe && (swipe.x !== 0 || swipe.y !== 0) ? shotShape(swipe) : undefined;
   const speed = baseSpeed * (1 + PASS.driveSpeedGain * (shape?.power ?? 0));

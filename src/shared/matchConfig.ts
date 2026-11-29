@@ -119,6 +119,13 @@ export function parseMatchConfig(value: unknown): MatchConfig | string {
     (startGoalsAgainst !== 0 || difficulty !== 'noob')
   )
     return 'survival starts 0-0 at Noob';
+  if (
+    dailyMode === 'turndown' &&
+    (startGoalsAgainst !== 0 || durationSec !== DAILY.turndownCapSec)
+  )
+    return 'Turndown starts 0-0 with a five-minute cap';
+  if (dailyMode === 'target' && startGoalsAgainst !== 0)
+    return 'Target starts with no score';
   const survivalGoals = wholeIn(
     Reflect.get(value, 'survivalGoals') ?? DAILY.survivalGoals,
     1,

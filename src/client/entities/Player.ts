@@ -196,6 +196,20 @@ export class Player {
       .setDepth(DEPTH_OVERLAY);
   }
 
+  // Takes the player's art off the pitch (Turndown).
+  destroy() {
+    for (const art of [
+      this.targetRing,
+      this.sprite,
+      this.skinLayer,
+      this.hairLayer,
+      this.arrow,
+      this.barBg,
+      this.barFill,
+    ])
+      art.destroy();
+  }
+
   get vx() {
     return Math.cos(this.heading) * this.speed;
   }

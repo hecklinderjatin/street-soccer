@@ -1,5 +1,5 @@
 import type { MatchStats } from '../../shared/api';
-import { resultRankScore } from '../../shared/dailyMode';
+import { isRaceMode, resultRankScore } from '../../shared/dailyMode';
 import { readStats } from './matchStats';
 
 type Transaction = {
@@ -27,7 +27,7 @@ export async function saveFinisher(
   guards: readonly string[],
   now = Date.now()
 ) {
-  if (stats.dailyMode !== 'survival' || !stats.cleared) return;
+  if (!isRaceMode(stats.dailyMode) || !stats.cleared) return;
   const hash = `${board}:stats`;
   for (let attempt = 0; attempt < 3; attempt++) {
     const tx = await store.watch(board, hash, ...guards);

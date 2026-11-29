@@ -18,6 +18,10 @@ import {
 } from '../shared/types';
 import {
   CUSTOM_KICK_DEFAULT,
+  GOAL_MOVES,
+  MOD_PACES,
+  WALL_HIDES,
+  modsLabel,
   customMaxAngle,
   customMaxWallGap,
   parseCustomTitle,
@@ -102,7 +106,10 @@ const angleText = (k: CustomKick) =>
     ? 'CENTRE'
     : `${Math.abs(k.angleDeg)} DEG ${k.angleDeg > 0 ? 'LEFT' : 'RIGHT'}`;
 const summary = (k: CustomKick) =>
-  `${k.distanceM} M / ${angleText(k)} / ${k.wallMen}-MAN WALL / ${DIFFICULTY_LABEL[k.difficulty]}`;
+  `${k.distanceM} M / ${angleText(k)} / ${k.wallMen}-MAN WALL / ${DIFFICULTY_LABEL[k.difficulty]}${modsLabel(k) ? ` / ${modsLabel(k)}` : ''}`;
+// The option before or after `value`, wrapping round.
+const turn = <T>(all: readonly T[], value: T, d: -1 | 1) =>
+  all[(all.indexOf(value) + d + all.length) % all.length] ?? value;
 
 // ---- Building blocks --------------------------------------------------------
 
@@ -366,6 +373,38 @@ function buildSheet(root: HTMLElement) {
             const next = DIFFICULTIES[clamp(i, 0, DIFFICULTIES.length - 1)];
             if (next) setKick({ ...kick, difficulty: next });
           }
+        ),
+      ],
+    ],
+    [
+      'mods',
+      'MODS',
+      () => modsLabel(kick) || 'OFF',
+      [
+        stepper(
+          'HIDDEN WALL',
+          () => kick.invisibleWall.toUpperCase(),
+          (d) =>
+            setKick({
+              ...kick,
+              invisibleWall: turn(WALL_HIDES, kick.invisibleWall, d),
+            })
+        ),
+        stepper(
+          'WALL BEAT',
+          () =>
+            kick.invisibleWall === 'off' ? '-' : kick.wallBeat.toUpperCase(),
+          (d) =>
+            setKick({ ...kick, wallBeat: turn(MOD_PACES, kick.wallBeat, d) })
+        ),
+        stepper(
+          'MOVING GOAL',
+          () => kick.movingGoal.toUpperCase(),
+          (d) =>
+            setKick({
+              ...kick,
+              movingGoal: turn(GOAL_MOVES, kick.movingGoal, d),
+            })
         ),
       ],
     ],

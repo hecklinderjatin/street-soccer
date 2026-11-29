@@ -17,7 +17,12 @@ import {
   parsePostType,
   type PostType,
 } from '../../shared/postType';
-import { CUSTOM_MATCH, DAILY, FREE_KICK as FK } from '../../shared/tuning';
+import {
+  CUSTOM_MATCH,
+  DAILY,
+  FREE_KICK as FK,
+  TOURNAMENT,
+} from '../../shared/tuning';
 import {
   FREE_KICK_CHALLENGE_DEFAULT,
   parseFreeKickChallenge,
@@ -58,6 +63,7 @@ export type ChallengeValues = {
   durationSec?: string[];
   startGoalsAgainst?: string[];
   // Free Kick posts: the Challenge settings.
+  tournamentMode?: string[];
   fkMode?: string[];
   fkKicker?: string[];
   fkWall?: string[];
@@ -165,7 +171,38 @@ export const dailyModeForm: Form = {
         label: DAILY_LABEL[value],
       })),
       helpText:
-        'Comeback: recover a deficit. Shield: defend your head start. Rampage: rising difficulty. Chaos: one fixed effect with creator-set percentage.',
+        'Comeback: recover a deficit. Shield: defend your head start. Rampage: rising difficulty. Chaos: one fixed effect with creator-set percentage. Turndown: each goal removes an opposing outfielder. Target: hit wall targets against the clock.',
+    },
+  ],
+};
+
+const FREE_KICK_FORM_LABEL = {
+  challenge: 'Challenge',
+  infinity: 'Infinity',
+  shrink: 'Shrink',
+  target: 'Target',
+  penalty: 'Penalty',
+} as const;
+export type FreeKickFormMode = keyof typeof FREE_KICK_FORM_LABEL;
+export const parseFreeKickFormMode = (value: unknown) =>
+  (['challenge', 'infinity', 'shrink', 'target', 'penalty'] as const).find(
+    (mode) => mode === value
+  );
+
+export const TOURNAMENT_MODE_FORM = 'tournamentModeForm';
+export const tournamentModeForm: Form = {
+  title: 'Choose a Tournament mode',
+  acceptLabel: 'Continue',
+  fields: [
+    {
+      type: 'select',
+      name: 'tournamentMode',
+      label: 'Tournament mode',
+      required: true,
+      defaultValue: ['penalty'],
+      options: [
+        { value: 'penalty', label: 'Penalty — real players, 7 days' },
+      ],
     },
   ],
 };
@@ -184,6 +221,9 @@ export const freeKickModeForm: Form = {
       options: [
         { value: 'challenge', label: 'Challenge — fixed goal target' },
         { value: 'infinity', label: 'Infinity — survive from Easy to Pro' },
+        { value: 'shrink', label: 'Shrink — the goal gets smaller' },
+        { value: 'target', label: 'Target — hit the ring, no keeper' },
+        { value: 'penalty', label: 'Penalty — take turns shooting and saving' },
       ],
     },
   ],
@@ -193,7 +233,7 @@ export function challengeFormFor(
   matchType: PostType,
   dailyMode: DailyMode = 'comeback',
   flairs: readonly PostFlairChoice[] | null = [],
-  freeKickMode: 'challenge' | 'infinity' = 'challenge'
+  freeKickMode: FreeKickFormMode = 'challenge'
 ): Form {
   const freeKickModeField: FormField = {
     type: 'select',
@@ -204,7 +244,7 @@ export function challengeFormFor(
     options: [
       {
         value: freeKickMode,
-        label: freeKickMode === 'infinity' ? 'Infinity' : 'Challenge',
+        label: FREE_KICK_FORM_LABEL[freeKickMode],
       },
     ],
   };
@@ -221,7 +261,11 @@ export function challengeFormFor(
             helpText:
               dailyMode === 'survival'
                 ? 'Start at Noob. Each goal you score raises the opponent and keeper up to Pro. Finish your goal target before your concession limit or the fixed five-minute cap. Fastest finishers rank first.'
-                : 'Finish ahead at the whistle. No golden goal. To change type, cancel and reopen the creation menu.',
+                : dailyMode === 'target'
+                  ? 'One player and a ball on an empty pitch. Targets appear one at a time on the far wall, in the same order for everyone. Most hits ranks first, then fewest shots. Pick the match length below.'
+                  : dailyMode === 'turndown'
+                  ? 'Each goal removes an outfielder from the team that concedes, until only its keeper is left. Five-minute cap: more players wins, equal fails. Fastest winners rank first.'
+                  : 'Finish ahead at the whistle. No golden goal. To change type, cancel and reopen the creation menu.',
           },
         ]
       : [];
@@ -269,8 +313,16 @@ export function challengeFormFor(
   return {
     title: 'Create a Street Soccer match',
     description:
-      matchType === 'freekick'
-        ? freeKickMode === 'infinity'
+      matchType === 'tournament'
+        ? `Create a Penalty Tournament: for ${TOURNAMENT.days} days players meet each other in shootouts (${TOURNAMENT.kicksEach} kicks each, then sudden death). Most wins takes it; the winner is announced in a comment.`
+        : matchType === 'freekick'
+        ? freeKickMode === 'penalty'
+          ? 'Create a Penalty shootout post: players take turns shooting and saving against the computer, then sudden death until someone is ahead. Only wins rank.'
+        : freeKickMode === 'target'
+          ? 'Create a Target post: choose team colours and lives. No keeper or wall: players score through a shrinking ring past obstacles, which use the wall colour. Most goals wins.'
+        : freeKickMode === 'shrink'
+          ? 'Create a Shrink post: choose team colours, lives and difficulty. The goal gets smaller after every goal; most goals wins.'
+        : freeKickMode === 'infinity'
           ? 'Create an Infinity post: choose team colours and lives. Start at Easy, rise to Pro and keep scoring until lives run out.'
           : 'Create a Free Kick post: a Challenge with these settings, plus unlimited Practice.'
         : matchType === 'casual'
@@ -320,32 +372,70 @@ export function challengeFormFor(
         helpText: `Shown on the post before playing, up to ${CUSTOM_MATCH.descriptionMaxLength} characters`,
       },
       ...dailyFields,
-      ...(matchType === 'freekick'
+      // A Tournament only chooses the two kits.
+      // Every player sees themselves in the first shirt.
+      ...(matchType === 'tournament'
+        ? [penaltyKits('Your own shirt', "Opponent's shirt")]
+        : []),
+      ...(matchType === 'freekick' && freeKickMode === 'penalty'
+        ? [freeKickModeField, ...penaltyFields]
+        : matchType === 'freekick'
         ? [
             freeKickModeField,
             ...freeKickFields.filter(
               (field) =>
-                freeKickMode !== 'infinity' ||
+                freeKickMode === 'challenge' ||
                 field.type === 'group' ||
-                (field.type === 'select' && field.name === 'fkLives')
+                (field.type === 'select' &&
+                  (field.name === 'fkLives' ||
+                    (freeKickMode === 'shrink' &&
+                      field.name === 'fkDifficulty')))
             ),
           ]
         : []),
-      ...(['casual', 'freekick'].includes(matchType)
+      ...(['casual', 'freekick', 'tournament'].includes(matchType)
         ? []
         : matchFields
             .filter((field) => {
               if (matchType !== 'daily') return true;
+              // Target Practice has no opponent.
+              if (
+                dailyMode === 'target' &&
+                ((field.type === 'group' && field.label === 'AI team') ||
+                  (field.type === 'select' && field.name === 'difficulty'))
+              )
+                return false;
               if (
                 field.type === 'select' &&
                 ['difficulty', 'durationSec'].includes(field.name) &&
                 dailyMode === 'survival'
               )
                 return false;
+              if (
+                field.type === 'select' &&
+                field.name === 'durationSec' &&
+                dailyMode === 'turndown'
+              )
+                return false;
               if (field.type === 'select' && field.name === 'startGoalsAgainst')
                 return dailyMode === 'comeback' || dailyMode === 'chaos';
               return true;
             })
+            // ... and no team: only the player's kit to choose.
+            .map((field) =>
+              dailyMode === 'target' &&
+              matchType === 'daily' &&
+              field.type === 'group'
+                ? {
+                    ...field,
+                    label: 'Your kit',
+                    fields: field.fields.filter(
+                      (inner) =>
+                        inner.type === 'select' && inner.name === 'homeJersey'
+                    ),
+                  }
+                : field
+            )
             .map((field) =>
               field.type === 'select' &&
               field.name === 'startGoalsAgainst' &&
@@ -497,6 +587,53 @@ const freeKickFields: FormField[] = [
   },
 ];
 
+// The two shirts of a penalty shootout, labelled for who wears them.
+const penaltyKits = (mine: string, theirs: string): FormField => ({
+    type: 'group',
+    label: 'Team colours',
+    fields: [
+      {
+        type: 'select',
+        name: 'fkKicker',
+        label: mine,
+        options: options(JERSEY_COLORS),
+        required: true,
+      },
+      {
+        type: 'select',
+        name: 'fkWall',
+        label: theirs,
+        options: options(JERSEY_COLORS),
+        required: true,
+      },
+    ],
+});
+
+// A Penalty post: both teams' colours, the kicks each and the difficulty.
+const penaltyFields: FormField[] = [
+  penaltyKits("Player's team", "Computer's team"),
+  {
+    type: 'select',
+    name: 'fkGoals',
+    label: 'Penalties each',
+    helpText: 'Level after these: sudden death until one side is ahead.',
+    options: numbers(range(1, FK.penaltyTurns.max)),
+    required: true,
+  },
+  {
+    type: 'select',
+    name: 'fkDifficulty',
+    label: 'Difficulty',
+    helpText:
+      'Higher: a sharper keeper, better computer penalties and less honest hints.',
+    options: DIFFICULTIES.map((value) => ({
+      value,
+      label: capital(DIFFICULTY_LABEL[value].toLowerCase()),
+    })),
+    required: true,
+  },
+];
+
 export const challengeForm = challengeFormFor('daily');
 
 // The form's starting values: the default match, or a rejected submission.
@@ -528,7 +665,13 @@ export function challengeFormData(values?: ChallengeValues): ChallengeValues {
     fkKicker: [FREE_KICK_CHALLENGE_DEFAULT.kicker],
     fkWall: [FREE_KICK_CHALLENGE_DEFAULT.wall],
     fkLives: [String(FREE_KICK_CHALLENGE_DEFAULT.lives)],
-    fkGoals: [String(FREE_KICK_CHALLENGE_DEFAULT.goals)],
+    fkGoals: [
+      String(
+        values?.fkMode?.[0] === 'penalty'
+          ? FK.penaltyTurns.default
+          : FREE_KICK_CHALLENGE_DEFAULT.goals
+      ),
+    ],
     fkDistance: [String(FREE_KICK_CHALLENGE_DEFAULT.distanceM)],
     fkWallDistance: [String(FREE_KICK_CHALLENGE_DEFAULT.wallGapM)],
     fkDifficulty: [FREE_KICK_CHALLENGE_DEFAULT.difficulty],
@@ -568,7 +711,22 @@ export function readChallenge(
     if (typeof parsed === 'string') return capital(parsed);
     freeKick = parsed;
   }
-  if (matchType === 'casual' || matchType === 'freekick')
+  if (matchType === 'tournament') {
+    const parsed = parseFreeKickChallenge({
+      mode: 'penalty',
+      kicker: values.fkKicker?.[0],
+      wall: values.fkWall?.[0],
+      goals: TOURNAMENT.kicksEach,
+      difficulty: TOURNAMENT.difficulty,
+    });
+    if (typeof parsed === 'string') return capital(parsed);
+    freeKick = parsed;
+  }
+  if (
+    matchType === 'casual' ||
+    matchType === 'freekick' ||
+    matchType === 'tournament'
+  )
     return {
       ...(freeKick ? { freeKick } : {}),
       title,
@@ -604,25 +762,44 @@ export function readChallenge(
           chaosStrength: values.chaosStrength,
         }
       : {}),
-    difficulty: dailyMode === 'survival' ? 'noob' : values.difficulty?.[0],
+    difficulty:
+      dailyMode === 'survival'
+        ? 'noob'
+        : dailyMode === 'target'
+          ? DEFAULT_MATCH_CONFIG.difficulty
+          : values.difficulty?.[0],
     durationSec:
       dailyMode === 'survival'
         ? DAILY.survivalCapSec
-        : Number(values.durationSec?.[0]),
+        : dailyMode === 'turndown'
+          ? DAILY.turndownCapSec
+          : Number(values.durationSec?.[0]),
     startGoalsAgainst:
       dailyMode && dailyMode !== 'comeback' && dailyMode !== 'chaos'
         ? 0
         : Number(values.startGoalsAgainst?.[0]),
+    // Target Practice shows the player's username, never a team.
     home: {
-      name: values.homeName,
+      ...(dailyMode === 'target'
+        ? DEFAULT_MATCH_CONFIG.home
+        : {
+            name: values.homeName,
+            formation: values.homeFormation?.[0],
+          }),
       jersey: values.homeJersey?.[0],
-      formation: values.homeFormation?.[0],
     },
-    away: {
-      name: values.awayName,
-      jersey: values.awayJersey?.[0],
-      formation: values.awayFormation?.[0],
-    },
+    // Target Practice has no AI team to fill in: any kit but ours.
+    away:
+      dailyMode === 'target'
+        ? {
+            ...DEFAULT_MATCH_CONFIG.away,
+            jersey: values.homeJersey?.[0] === 'blue' ? 'pink' : 'blue',
+          }
+        : {
+            name: values.awayName,
+            jersey: values.awayJersey?.[0],
+            formation: values.awayFormation?.[0],
+          },
     locked: true,
     mode: 'competitive',
   });

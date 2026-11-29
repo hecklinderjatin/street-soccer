@@ -8,6 +8,43 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**Tournament rounds are played together (2026-11-29).** Replaces the one-kick-at-a-time order below. Each round both players shoot (15 s; 25 s after a round, to watch the replays), then each saves the other's kick (15 s), then each watches their own. A kick is sent to its keeper only once both have shot. 3 rounds, then sudden death; 15 rounds at most. A round never times out on a player who has stopped checking in, so the 30 s disconnect rule decides it. Phones check every 0.4 s while waiting (1 s otherwise), and the pause before the kick to save is 0.6 s.
+
+**Penalty Tournament (2026-11-29).** Create match > Tournament > Penalty (moderators) posts a 7-day tournament. Card: time left, PLAY TOURNAMENT, PRACTICE (solo shooting or saving) and the top 3. Players are paired in the order they tap FIND MATCH and both press READY (20 s). 3 kicks each, then sudden death; the keeper gets the shooter's kick and watches it replayed. 15 s to shoot (else a miss) or dive (else stays central); 30 s offline gives the other player the win; both offline cancels. A win is 1 point (ties: win rate, goal difference, saves); each day the first 10 matches count, with one counted win over the same player. No new matches in the last 10 minutes; a scheduled task comments the winner. Code: `src/shared/tournament.ts` (rules), `src/server/core/tournament.ts`, `src/server/routes/tournament.ts`, `src/client/tournament/`; the shot rules moved to `src/shared/freeKickRules.ts` so both sides share them. Checked with `npm run test:tournament` (mock Redis) and a two-phone headless Chrome match against the real routes. **Not yet tried on Reddit or a real phone.**
+
+**Penalty distance 15 m (2026-11-29).** Replaces the 20 m below. The ball takes about 0.43 s; the on-time swipe window is about 0.18 s before the strike to 0.35 s after. Computer keeper retuned; simulation: saves 15/22/29/42/44% of on-target shots, Noob to Pro.
+
+**Penalty distance 20 m (2026-11-29).** The spot moved from about 10.4 m to 20 m. The ball takes about 0.48 s, so the on-time swipe window is now about 0.18 s before the strike to 0.38 s after (this replaces the 0.28 s noted below). Computer keeper retuned; simulation: saves 15/21/31/43/44% of on-target shots, Noob to Pro. Also fixed: every save turn wrongly said DIVED TOO EARLY. Types, lint, Penalty rule checks and panels pass; headless Chrome shootout ran with no page errors. Not tried on a phone or Reddit.
+
+**Penalty saving is pure timing (2026-11-29).** No slow motion on save turns (this replaces the slow-motion pace noted below). The computer runs up and shoots at normal speed, and the hint shows from the pause before it. A swipe released from about 0.18 s before the strike to 0.28 s after is on time, the same at every difficulty; direction, height and reach still matter. A dive counts from 0.12 s before the finger lifts. Too early: the ball always goes the other way (the random chance is gone). The result says if you were too early or too late. Types, lint, Penalty rule checks and panels pass; headless Chrome played a shootout with no page errors. Whether the window feels fair needs a person on a real phone.
+
+**Free Kick Penalty mode (2026-11-29).** A shootout against the computer: the player shoots (Free Kick controls, no wall), then saves by swiping, from the same camera. The post's creator sets penalties each (1 to 10, default 5), difficulty and both kits. Level after those: sudden death. It ends early when nobody can catch up. Only wins rank (goal difference, then saves), with a second Most Saves board. Practice is unlimited, shooting or saving. Everyone on a post faces the same computer kicks and hints. Code: `src/shared/penalty.ts` (shootout state), `src/client/freekick/penalty.ts` (computer taker, computer keeper, swipe dive), numbers under `penalty*` in `tuning.ts`.
+
+Checked: types, lint, build, logic, daily, games, speed, journeys, privacy, Free Kick panels and server checks pass; 46 Free Kick rule checks pass, and the 2 older failures (from the gravity/pace change) remain. Simulation: the computer keeper saves 16/20/31/41/47% of on-target shots (Noob to Pro); every on-target computer kick can be saved. Headless Chrome (phone size) played a 3-each shootout to a win with real mouse swipes, saved the result (mocked server), and ran Practice saving, with no page errors. Not played by a person, not tried on a real phone or on Reddit. Sudden death is covered by rule tests only, not in the browser.
+
+**Moving goal side walls (2026-11-29).** The low brick walls beside the goal now move with the posts; before, their opening stayed at the centre. The defenders' wall does not move with the goal. Types, lint and build pass. Headless Chrome screenshots at the two ends and the centre showed the walls meeting the posts, with no page errors. Not tested on Reddit.
+
+**Playground MODS and Free Kick Target (2026-11-29).** All four requested additions are now built.
+- **MODS** is a new Playground tile. HIDDEN WALL is off, full or half; WALL BEAT is slow, medium or fast; MOVING GOAL is off, slow, medium or fast. Both mods can be on. They run on one clock from aiming into the flight, and stop once the kick is decided. Full removes the whole wall including the lying man; half removes the men on the near-post side and keeps the lying man. The keeper rides the moving goal. Old saves and posts load with mods off. In a shot simulation, the share of scoring shots with a full hidden wall ranged from 1.7% to 20.8% by strike moment.
+- **Target** is a new Free Kick mode: no keeper or wall; score through a ring in the goal. In the net outside the ring is OFF TARGET and costs a life. The ring shrinks (radius 42 to 18 px); obstacles arrive every 2 goals: mannequins from goal 3, hanging boards from 7, both from 11. Each ring sits where a real shot crosses the line and no obstacle touches that shot; a check replays it for 60 posts x 22 targets. Obstacles use the wall kit colour. Ranked by most goals, then a score board. The HUD shows no XG; every ring scores at the rarest-spot XG, so XG on the results screen means little here.
+Types, lint, build, logic, daily, games, speed, journeys, privacy, Free Kick panels and server pass. With a run-all copy, 43 Free Kick rule checks pass and the 2 older ball-flight checks still fail. Headless Chrome: builder with both mods at phone and desktop sizes, one test shot each, and a Target run of 13 hits (replaying the proving shots) and 2 misses with mocked saving; no page errors. Practice and sharing a mod kick were not run in a browser. Not playtested on Reddit or by a person.
+
+**Free Kick Shrink (2026-11-29).** New Free Kick mode beside Challenge and Infinity. The creator picks kit colours, lives and difficulty. Each goal takes 5% off the goal's width and 3% off its height, down to 65% wide and 80% high (reached after 7 goals). A miss costs a life and retries the same kick; everyone on a post gets the same kicks. The run ends on lives and ranks by most goals, with a highest-score board second. The keeper's dive shortens with the goal's width, and the wall steps outside the near post as the goal narrows; without that, about half of simulated minimum-size kicks had no scoring shot. Types, lint, build, daily (form), logic, games, speed, journeys, privacy, Free Kick panels and server pass. With a run-all copy, 41 Free Kick rule checks pass (including the new Shrink one) and the 2 older ball-flight checks still fail. Headless Chrome played 9 goals (shots solved beforehand) and 2 misses, saved the run and showed no page errors; the save and leaderboards were mocked. Not playtested on Reddit or by a person. **Pro is a concern:** in a coarse shot simulation, most Pro kicks had no scoring shot found, both in Shrink at full size (23 of 40) and in the existing Challenge (38 of 40). Easy and Normal had none like that in Challenge or full-size Shrink; at Shrink's minimum width none either.
+
+**Target mode tuning (2026-11-29).** Target Practice is now named TARGET on screen (older entries below use the old name; the internal id and targetPractice.ts are unchanged). Stamina refills twice as fast in this mode (TARGET.staminaRegen). Each new target is 330 to 1320 px along the wall from the last, at most half the pitch length (TARGET.maxStepX). This changes the sequence on posts that already exist. Types, lint, daily (range checked over 200 post sequences), logic, games, speed, journeys, privacy and build pass; the headless Chrome run had no page errors. Not re-tested on Reddit.
+
+**Target Practice playtest fixes (2026-11-29).** (1) The creation form no longer asks for a team name or formation (kit colour stays); the HUD and results show USERNAME : HITS, the lobby and match details show the username, and the shared score comment drops teams, AI difficulty, passes and tackles. (2) The feed/menu preview now plays Target Practice itself: plain wall, no goals, and one self-playing shooter on its own target sequence. This replaces the earlier normal-match preview. Types, lint, daily (new form checks), logic, games, speed, journeys, privacy and build pass. Headless Chrome showed the preview hitting targets at phone and wide sizes with no page errors. Not re-tested on Reddit.
+
+**Daily Challenge: Target Practice (2026-11-29).** Sixth daily mode. One player and a ball, no teammates, opponents, keepers or goals; both end walls are solid. The far wall is plain concrete and shows one bullseye at a time, in an order fixed per post. A shot that reaches it counts a hit; the ball rebounds normally and a miss leaves the target up. The clock starts without a kickoff pass and its length is chosen at post creation. Targets shrink every 3 hits (radius 56 down to 28). Ranked by hits, then fewer shots; the second board is FASTEST HITS. Every finished run ranks. Types, lint, daily (with new Target Practice tests), logic, games, speed, journeys, privacy and build pass. test:freekick still fails on the earlier ball-flight checks, and test:dependencies fails locally (installed Devvit packages are behind package.json). Headless Chrome with real shot input scored 7 hits from 10 set-up shots, kept the ball in play off an end wall, reached results and played again with no page errors. Leaderboard rows there were mocked. Not playtested on Reddit or by a person.
+
+**Turndown playtest fixes (2026-11-29).** (1) The Turndown match-details text is shortened to one objective and one extra line, so it fits and no longer squeezes the score. (2) SWITCH no longer sticks: when the switch cycle has nobody left but the controlled player, it builds a fresh order (this affected all modes). (3) With one outfielder left, PASS targets the keeper, so the kickoff can be taken; passes to our keeper use their own speed cap (PASS.keeperMaxSpeed 1900) and ignore hold weight, so they arrive. Types, lint, 75 logic checks (one new switch regression), daily checks and build pass. Headless Chrome confirmed the info screen, six consecutive switches, and the keeper kickoff pass and return.
+
+**Daily Challenge: Turndown (2026-11-29).** Fifth daily mode. Each goal removes one outfielder from the conceding team at the next kickoff (their sprite, minimap dot and AI formation slot go together). The fourth goal against a team ends the match. Five-minute cap: more players wins, level is not a clear. Winners rank by fastest time on FASTEST CLEARS; the existing FASTEST GOALS board is the second leaderboard. HUD shows OUTFIELD you - opp. Types, lint, build, daily (with new Turndown tests), logic, games, speed, journeys and privacy checks pass. A temporary headless Chrome run played a forced-goal win and loss with live AI steps between goals, results, and a rematch with full teams. Not playtested on Reddit or by a person.
+
+**Free Kick keeper rebalance (2026-11-29).** The keeper is retimed for the faster ball. Dive time now varies by level (0.36 to 0.30 s), jump 0.33 s, reaction 0.21 to 0.15 s, commit 0.26 s. Simulated saves on target (random strikes, 40,000 per level) are 72% at L1, 83% at L5 and 95% at L10, rising at every level. Types and lint on the changed source files pass; the build passes. `test:freekick` still stops at two ball-flight checks that also fail with the old keeper timings: `inside the power band a shot clears the wall` and `a screened strike becomes visible beside or above the wall`. With a temporary run-all copy, the other 40 rule checks pass; the panels and server checks pass when run directly. Not playtested.
+
+**Free Kick gravity and pace (2026-11-28).** Free Kick gravity is 1260 px/s² (90% of the match's 1400). Horizontal launch speed is up 50% (speedMin 1200, speedMax 1650, speedBoost 279); lift is unchanged.
+
 **Dependency upgrades (2026-11-24).** Devvit Analytics, Start, Web and the CLI use 0.15.6. Hono uses 4.13.21, the Hono Node adapter uses 2.1.11, and typescript-eslint uses 8.74.0.
 
 **Free Kick score comments (2026-11-23).** Generated score text starts with the mode name. Reddit displays the author.
@@ -872,6 +909,44 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Tournament, rounds together (user, 2026-11-29):** both shoot, then both save, to cut waiting. Shooting and saving need the same skill as before; it loses the one-kick-at-a-time suspense.
+
+- **Tournament, friendly matches (user, 2026-11-29):** set aside for now.
+- **Tournament, creation (user, 2026-11-29):** moderators pick Tournament, then Penalty.
+- **Tournament, no live messaging (2026-11-29):** each phone checks in about once a second. The same check-in detects disconnects, a replayed kick hides the delay, and two players can be tested locally. Realtime is the upgrade if request limits bite.
+- **Tournament, fairness (2026-11-29):** the server decides every outcome with the game's own shot rules; the keeper is sent the kick only after it is taken; a very early dive reaches nothing. A modified app could still fake its dive timing.
+- **Tournament, entry (2026-11-29):** it reuses `freekick-challenge.html`; duplicate entry bootstraps broke uploads before.
+
+- **Penalty distance (user, 2026-11-29):** 15 m, replacing 20 m.
+
+- **Penalty distance (user, 2026-11-29):** 20 m.
+
+- **Penalty saving (user, 2026-11-29):** slow motion made it hard to time. Normal speed, pure timing.
+
+- **Penalty (user, 2026-11-29):** computer opponent only; creator picks penalties each, difficulty and both kits; draws go to sudden death; ends early when decided; the user shoots first, then turns alternate; keeper control is a swipe (up jumps, none stays put, swipe sets height, timing matters); the computer's run-up shows a hint that bluffs more at higher difficulty, and an early dive can be punished; same behind-the-shooter camera for both turns; same shooting controls, no wall; only wins rank, by goal difference then saves, plus a Most Saves board; everyone on a post faces the same computer kicks; Practice is unlimited, shooting or saving.
+
+- **Mods and Target build (user, 2026-11-29): build all at once instead of one at a time.** Assumed: half wall means the near-post side; the lying man stays in half mode; Target keeps the creator form to lives and kits, and obstacles take the wall colour.
+
+- **New Free Kick modes and Playground mods (user, 2026-11-29).** Build order, with a user test between each: Shrink, moving goal, invisible wall, Target.
+  - Playground gets MODS: invisible wall (off, full or half the wall) and moving goal. Both can be on together. The wall hides on a regular beat the shooter can time; it counts when the ball reaches it; it blinks while aiming; creator picks Slow, Medium or Fast. The moving goal slides left and right, including during the shot, with the keeper; creator picks the speed.
+  - Shrink: width and height shrink per goal to a minimum; a miss costs a life and keeps the size; creator sets lives, kits and difficulty; keeper and wall keep that difficulty; the smallest goal must leave a way to score; ranked by most goals.
+  - Target (Free Kick): kicker and goal only; score through a marked spot in the goal; missing it costs a life with a retry; new, shrinking spot after each hit; static obstacles (mannequins, then hanging boards, then both) with the spot always reachable; creator sets lives and kits; same order for everyone on a post; ranked by most goals.
+  - Assumed: "shrink and target are only available as mods under Free Kick as before" means they are Free Kick modes beside Challenge and Infinity, not Playground mods.
+
+- **Target mode tuning (user, 2026-11-29):** named TARGET; faster stamina regain; a new target is at most half the pitch length from the last.
+
+- **Target Practice is solo (user, 2026-11-29):** no team name or formation at creation; screens show the username and score; the live preview must match the game. The preview uses a separate target sequence so it gives nothing away.
+
+- **Target Practice rules (user, 2026-11-29):** targets on the far long wall, made plain; no goal posts; same random sequence for everyone on a post; a miss costs nothing and the target stays; natural rebound; shoot from anywhere; length set at creation; targets shrink; rank by hits then fewer shots, with a fastest-hit board; no pass mark. Assumed: a ball that was shot counts at its first touch of the far wall, even off an end wall.
+
+- **Last outfielder can pass to the keeper (user, 2026-11-29),** at the kickoff and in live play whenever no other outfielder remains.
+
+- **Turndown rules (user, 2026-11-29):** ends as soon as a team has only its keeper; defenders leave first, then midfielders, the kickoff forward last; control moves to a remaining player (removal happens at the kickoff, where the forward takes control); five-minute cap; fastest win ranks first with a second highest-speed-goal board. Assumed: at the cap, equal players is a draw that does not rank. The menu demo match removes nobody.
+
+- **Free Kick keeper: save targets about 70% L1, 83% L5, 93% L10 on target (user approved, 2026-11-29).** Reaction and dive time alone topped out near 77% at L5 and 89% at L10: a quick reaction with the old 0.42 s commit made the keeper commit before seeing the curl and dip. Commit moved to 0.26 s. Dive reach and side-step speed are unchanged. L10 lands at 95%.
+
+- **Free Kick: gravity 90% of the match's, shot pace +50% (user request, 2026-11-28).**
+
 - Upgrade the Devvit SDK and CLI together. Preserve the existing local picomatch link targets when regenerating the lockfile.
 
 - Continue Game returns to the finished shared game’s results so the player can replay or post their score.
@@ -1398,6 +1473,23 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Playtest the Tournament on Reddit with two accounts: pairing, request limits at one check-in per second, pitch loading time inside the 20 s Ready window, closing the app mid-match, and the scheduled winner comment.
+- Tournament friendly matches (share link, no points), set aside by the user.
+
+- User playtest of Penalty, mainly saving on a real phone: is the far keeper easy to read, and are the dive timing and slow-motion pace fair at each difficulty?
+
+- User playtests Shrink, the Playground mods and Free Kick Target. Tuning is in FREE_KICK: shrink*, goalSway*, wallBeatSec and aim*.
+
+- Decide whether Pro Free Kick needs easing: a coarse simulation found no scoring shot on most Pro kicks.
+
+- Playtest Turndown: snowball after the first goal, and how the AI plays with one or two outfielders.
+
+- Playtest Target: stamina feel, target spacing, target sizes and heights (TARGET in tuning.ts), shot difficulty on touch, and the camera.
+
+- Playtest the Free Kick pace and keeper together (dive/jump animation speed, top-level fairness).
+
+- Decide on the two failing Free Kick checks: with the faster ball, some level 1 kicks have no power band, and a screened ball can pass the wall without the keeper seeing it first.
+
 - Verify the upgraded Devvit SDK and CLI in the next Reddit playtest.
 
 - Verify that Continue Game stays on the shared results during the next Reddit playtest.
@@ -1899,6 +1991,46 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-11-29.** Fix Tournament matchmaking crash on dev: a match saved by the earlier turn-by-turn version is now ignored.
+
+- **2026-11-29.** Penalty Tournament: both players now shoot together, then save together; faster checks while waiting and a shorter pause before saving.
+
+- **2026-11-29.** New Penalty Tournament: moderator-created 7-day post with real player-vs-player shootouts, disconnect wins, daily limits, a leaderboard and a winner comment. Friendly matches not included.
+
+- **2026-11-29.** Penalty from 15 m, computer keeper retuned.
+
+- **2026-11-29.** Penalty from 20 m, computer keeper retuned; fix the DIVED TOO EARLY message showing on every save turn.
+
+- **2026-11-29.** Fix Penalty: your save showed the GOOOAL! animation; it now cheers SAVEDDDD!, and a computer miss shows THEY MISSED.
+
+- **2026-11-29.** Penalty saving: full speed, one timing window for every difficulty, early dives always punished, too early/too late feedback.
+
+- **2026-11-29.** New Free Kick mode Penalty: take turns shooting and saving against the computer, with sudden death, post creation, Practice and leaderboards.
+
+- **2026-11-29.** Fix the Playground moving goal: the brick walls beside it follow the posts.
+
+- **2026-11-29.** Add Playground MODS (full or half invisible wall on a beat, and a moving goal) and the Free Kick Target mode (ring in the goal, no keeper or wall, mannequins and hanging boards, lives), with form, validation, ranking, analytics, screens and checks.
+
+- **2026-11-29.** Add the Free Kick Shrink mode: creation form, per-kick goal size in the rules and drawing, shorter keeper dive and wider-set wall as the goal narrows, result validation, ranking by goals, analytics mode, lobby, preview, info, HUD, practice, results and post text, plus checks.
+
+- **2026-11-29.** Rename Target Practice to Target, double its stamina regain, and keep each new target within half the pitch length of the last.
+
+- **2026-11-29.** Fix Target Practice playtest feedback: drop team name and formation from creation, show the username with the score, and make the live preview play Target Practice.
+
+- **2026-11-29.** Add the Target Practice daily challenge: creation form, solo match with a plain target wall, seeded shrinking targets, hit detection, ranking and fastest-hit board, server validation, lobby, briefing, HUD, results and score comment, plus checks.
+
+- **2026-11-29.** Fix three Turndown playtest bugs: info text overflow, stuck SWITCH, and the untakeable last-player kickoff.
+
+- **2026-11-29.** Add the Turndown daily challenge: creation form, elimination in the match, five-minute cap, server validation and early receipts, fastest-clear ranking, lobby, briefing, HUD, results and journey labels, plus checks.
+
+- **2026-11-29.** Retime the Free Kick keeper for the faster ball: level-based dive time, shorter jump, reaction, guess delay and commit time; Infinity per-tier reaction bonus 0.005 s. The speed check now expects 197 km/h.
+
+- **2026-11-28.** Set Free Kick gravity to 1260 (90% of the original).
+
+- **2026-11-28.** Set Free Kick gravity to 1050 and raise horizontal shot speed 50%, replacing the 700 gravity trial.
+
+- **2026-11-28.** Halve Free Kick gravity to 700 at the user's request.
 
 - **2026-11-24.** Upgrade Devvit to 0.15.6, Hono to 4.13.21, the Hono Node adapter to 2.1.11, and typescript-eslint to 8.74.0.
 

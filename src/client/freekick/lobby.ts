@@ -6,6 +6,7 @@ import { freeKickChallenge } from '../challenge';
 import { DIFFICULTY_LABEL } from '../../shared/types';
 import {
   isLegacyPlaygroundDescription,
+  modsLabel,
   PLAYGROUND_DESCRIPTION,
 } from '../../shared/freeKickCustom';
 import { readGamesPlayed } from '../gameCount';
@@ -32,10 +33,25 @@ export function showFreeKickLobby() {
   host.classList.add('freekick-post');
   const fk = freeKickChallenge();
   const infinity = fk.mode === 'infinity';
+  const shrink = fk.mode === 'shrink';
+  const aim = fk.mode === 'target';
+  const penalty = fk.mode === 'penalty';
   const custom = fk.mode === 'custom' && fk.custom ? fk.custom : null;
-  const mode = custom ? 'playground' : infinity ? 'infinity' : 'challenge';
+  const mode = custom
+    ? 'playground'
+    : penalty
+      ? 'penalty'
+    : aim
+      ? 'target'
+    : shrink
+      ? 'shrink'
+      : infinity
+        ? 'infinity'
+        : 'challenge';
   const lives = custom
     ? 'ONE GOAL'
+    : penalty
+      ? `${fk.goals} EACH`
     : `${fk.lives} ${fk.lives === 1 ? 'LIFE' : 'LIVES'}`;
   const card = document.createElement('section');
   card.className = 'freekick-lobby';
@@ -56,8 +72,9 @@ export function showFreeKickLobby() {
   card.dataset.mode = mode;
   if (custom) card.querySelector('.freekick-practice')?.remove();
   const caption = card.querySelector('.mobile-match-facts small');
-  if (caption && (infinity || custom))
+  if (caption && (infinity || shrink || aim || custom))
     caption.textContent = custom ? 'GOALS TO WIN' : 'ENDLESS GOALS';
+  if (caption && penalty) caption.textContent = 'PENALTIES EACH';
   const description = card.querySelector('.freekick-description');
   const data: unknown = context?.postData;
   const value =
@@ -72,14 +89,30 @@ export function showFreeKickLobby() {
   const notes = card.querySelector('.freekick-mode-notes');
   if (notes)
     notes.textContent = custom
-      ? `Playground kick: ${custom.distanceM} m, ${custom.wallMen}-man wall, ${DIFFICULTY_LABEL[custom.difficulty].toLowerCase()} keeper. Retry until you score; every miss lowers the prize. Playground: build and share your own.`
+      ? `Playground kick: ${custom.distanceM} m, ${custom.wallMen}-man wall, ${DIFFICULTY_LABEL[custom.difficulty].toLowerCase()} keeper.${modsLabel(custom) ? ` Mods: ${modsLabel(custom).toLowerCase()}.` : ''} Retry until you score; every miss lowers the prize. Playground: build and share your own.`
+      : penalty
+        ? `Penalty shootout vs the computer: ${fk.goals} each, shooting and saving in turns, then sudden death. Only wins rank. Practice: either side.`
+      : aim
+        ? `Target: ${lives.toLowerCase()}. No keeper or wall: score through the ring. It shrinks and obstacles join. Most goals wins. Practice: unlimited retries.`
+      : shrink
+        ? `Shrink: ${lives.toLowerCase()}. The goal gets smaller after every goal. Most goals wins. Practice: unlimited retries.`
       : infinity
         ? `Infinity: ${lives.toLowerCase()}. Start at Easy, rise to Pro. Score until lives run out. Practice: unlimited retries.`
         : `Challenge: ${fk.goals} goals, ${lives.toLowerCase()}, spots around ${fk.distanceM} m, wall ${fk.wallGapM} m from the ball. Fixed sequence for everyone; spots move further and wider. Practice any round.`;
   for (const [selector, text, entry] of [
     [
       '.freekick-challenge',
-      custom ? 'PLAY' : infinity ? 'PLAY INFINITY' : 'PLAY CHALLENGE',
+      custom
+        ? 'PLAY'
+        : penalty
+          ? 'PLAY PENALTY'
+        : aim
+          ? 'PLAY TARGET'
+        : shrink
+          ? 'PLAY SHRINK'
+          : infinity
+            ? 'PLAY INFINITY'
+            : 'PLAY CHALLENGE',
       infinity ? 'freekick-infinity' : 'freekick-challenge',
     ],
     ['.freekick-practice', 'PRACTICE', 'freekick-practice'],
@@ -101,13 +134,19 @@ export function showFreeKickLobby() {
     ['.freekick-mode-chip', mode.toUpperCase()],
     [
       '.freekick-progression',
-      custom ? '1' : infinity ? 'ENDLESS' : String(fk.goals),
+      custom ? '1' : infinity || shrink || aim ? 'ENDLESS' : String(fk.goals),
     ],
     ['.freekick-mode', 'FREE KICK'],
     [
       '.freekick-tagline',
       custom
         ? `${DIFFICULTY_LABEL[custom.difficulty]}  ${custom.distanceM} M`
+        : penalty
+          ? `${DIFFICULTY_LABEL[fk.difficulty]}  SHOOTOUT`
+        : aim
+          ? 'HIT THE RING'
+        : shrink
+          ? `${DIFFICULTY_LABEL[fk.difficulty]}  SHRINKING GOAL`
         : infinity
           ? 'EASY TO PRO'
           : `${DIFFICULTY_LABEL[fk.difficulty]}  ${fk.distanceM} M`,

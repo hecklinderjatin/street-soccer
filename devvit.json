@@ -75,6 +75,7 @@
   },
   "forms": {
     "freeKickModeForm": "/internal/form/freekick-mode",
+    "tournamentModeForm": "/internal/form/tournament-mode",
     "dailyModeForm": "/internal/form/daily-mode",
     "matchTypeForm": "/internal/form/match-type",
     "challengeForm": "/internal/form/challenge-submit",
@@ -96,6 +97,10 @@
     "tasks": {
       "privacy-cleanup": {
         "endpoint": "/internal/scheduler/privacy-cleanup",
+        "cron": "*/10 * * * *"
+      },
+      "tournament-close": {
+        "endpoint": "/internal/scheduler/tournament-close",
         "cron": "*/10 * * * *"
       }
     }

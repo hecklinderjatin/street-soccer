@@ -114,7 +114,9 @@ for (const action of ['start', 'result', 'post-score'] as const)
         const detail =
           stats.mode === 'custom'
             ? `Free Kick Playground — Best finish ${finish ? finishTime(finish.value) : 'not ranked'} | ${stats.shots} shots this run | Fastest goal ${stats.fastestGoalKmh} km/h`
-            : `Free Kick — ${stats.score} points | ${stats.goals} goals / ${stats.shots} shots | Level ${stats.level} | Best streak ${stats.bestStreak} | Fastest goal ${stats.fastestGoalKmh} km/h`;
+            : stats.mode === 'penalty'
+              ? `Free Kick Penalty — ${stats.score ? 'Won' : 'Lost'} ${stats.goals}-${stats.conceded ?? 0} | ${stats.greatSaves} saves | Best scoring streak ${stats.bestStreak} | Fastest goal ${stats.fastestGoalKmh} km/h`
+              : `Free Kick — ${stats.score} points | ${stats.goals} goals / ${stats.shots} shots | Level ${stats.level} | Best streak ${stats.bestStreak} | Fastest goal ${stats.fastestGoalKmh} km/h`;
         const posted = await reddit.submitComment({
           id: comment ? context.postId! : await scoreThread(context.postId!),
           text: [comment, include ? detail : ''].filter(Boolean).join('\n\n'),

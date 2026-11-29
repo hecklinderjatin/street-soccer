@@ -337,11 +337,46 @@ const infinityResult = freeKickJourneyResult(
   12000,
   400,
   false,
-  true
+  'freekick-infinity'
 );
 assert.equal(infinityResult.outcome, 'completed');
+// Shrink reports as its own endless mode.
+const shrinkSettings = freeKickJourneySettings(
+  { ...infinityConfig, mode: 'shrink', difficulty: 'normal' },
+  false,
+  5,
+  false
+);
+assert.equal(shrinkSettings.mode, 'freekick-shrink');
+assert.deepEqual(readJourneySettings(shrinkSettings), shrinkSettings);
+const shrinkResult = { ...infinityResult, mode: 'freekick-shrink' as const };
+assert.deepEqual(readJourneyResult(shrinkResult), shrinkResult);
+const aimSettings = freeKickJourneySettings(
+  { ...infinityConfig, mode: 'target' },
+  false,
+  3,
+  false
+);
+assert.equal(aimSettings.mode, 'freekick-target');
+assert.deepEqual(readJourneySettings(aimSettings), aimSettings);
+const aimResult = { ...infinityResult, mode: 'freekick-target' as const };
+assert.deepEqual(readJourneyResult(aimResult), aimResult);
 assert.deepEqual(readJourneyResult(infinityResult), infinityResult);
 assert.equal(readJourneyResult({ ...infinityResult, outcome: 'failed' }), null);
+const penaltySettings = freeKickJourneySettings(
+  { ...FREE_KICK_CHALLENGE_DEFAULT, mode: 'penalty' },
+  false,
+  3,
+  false
+);
+assert.equal(penaltySettings.mode, 'freekick-penalty');
+assert.deepEqual(readJourneySettings(penaltySettings), penaltySettings);
+const penaltyResult = freeKickJourneyResult(
+  false, true, 4, 6, 202, 90, false, undefined, true
+);
+assert.equal(penaltyResult.mode, 'freekick-penalty');
+assert.equal(penaltyResult.outcome, 'cleared');
+assert.deepEqual(readJourneyResult(penaltyResult), penaltyResult);
 assert.equal(readJourneySettings({ ...infinitySettings, lives: 0 }), null);
 const infJourney = createMatchJourney(infinitySettings, send);
 const beforeInf = calls.length;

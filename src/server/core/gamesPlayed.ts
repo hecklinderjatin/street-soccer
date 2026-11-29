@@ -1,4 +1,4 @@
-import { survivalReceiptMinimum } from '../../shared/dailyMode';
+import { raceReceiptMinimum } from '../../shared/dailyMode';
 import {
   DURATION_CHOICES,
   DEFAULT_MATCH_CONFIG,
@@ -74,12 +74,13 @@ export function gameMinimumSeconds(value: unknown, postData: unknown) {
     postType(postData) === 'daily' && postData && typeof postData === 'object'
       ? parseMatchConfig(Reflect.get(postData, 'match'))
       : 'none';
-  return typeof config !== 'string' &&
+  const race =
+    typeof config !== 'string' &&
     config.mode !== 'casual' &&
-    typeof stored !== 'string' &&
-    stored.dailyMode === 'survival'
-    ? survivalReceiptMinimum(stored)
-    : gameDuration(value, postData) * 0.8;
+    typeof stored !== 'string'
+      ? raceReceiptMinimum(stored)
+      : null;
+  return race ?? gameDuration(value, postData) * 0.8;
 }
 
 type Receipt = { earliestFinish: number; expires: number; completed: boolean };

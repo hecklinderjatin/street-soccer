@@ -12,6 +12,8 @@ import { forms } from './routes/forms';
 import { menu } from './routes/menu';
 import { triggers } from './routes/triggers';
 import { cleanupDeletedAccounts } from './core/privacy';
+import { tournamentApi } from './routes/tournament';
+import { closeTournaments } from './core/tournament';
 
 const app = new Hono();
 const internal = new Hono();
@@ -24,12 +26,18 @@ internal.post('/scheduler/privacy-cleanup', async (c) => {
   return c.json({ status: 'success' });
 });
 
+internal.post('/scheduler/tournament-close', async (c) => {
+  await closeTournaments();
+  return c.json({ status: 'success' });
+});
+
 app.route(
   '/api/journeys',
   createJourneyRoutes(telemetry, journeysEnabled, () => Boolean(context.postId))
 );
 app.route('/api/freekick', freeKickApi);
 app.route('/api/playground', playgroundApi);
+app.route('/api/tournament', tournamentApi);
 app.route('/api', api);
 app.route('/api/play-metrics', playMetrics);
 app.route('/internal', internal);

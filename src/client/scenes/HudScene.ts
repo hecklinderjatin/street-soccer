@@ -9,6 +9,7 @@ import {
   type GoalCelebrationState,
 } from '../ui/GoalCelebration';
 import Phaser from 'phaser';
+import { playerName } from '../playerName';
 import { VIEW } from '../../shared/tuning';
 import type { Team, TeamSetup, MatchConfig } from '../../shared/types';
 import type { Controls } from '../systems/Controls';
@@ -134,6 +135,8 @@ export class HudScene extends Phaser.Scene {
       );
       this.tacticButtons.push({ mode, button });
     }
+    // Target Practice has no team to set tactics for.
+    this.showTactics(true);
     this.minimap = new Minimap(this, chaosRules(this.hud.config).pitch);
     this.rampageFeedback = new RampageFeedback(this);
     this.livesText = pixelText(
@@ -299,7 +302,11 @@ export class HudScene extends Phaser.Scene {
     this.minimap.update(s.minimap);
 
     const { home, away } = this.hud.teams;
-    this.scoreText.setText(`${home.name} ${s.home} - ${s.away} ${away.name}`);
+    this.scoreText.setText(
+      this.hud.config.dailyMode === 'target'
+        ? `${playerName()} : ${s.home}`.toUpperCase()
+        : `${home.name} ${s.home} - ${s.away} ${away.name}`
+    );
     // Keep the whole label between the colour chips, including multi-digit scores.
     this.scoreText.setScale(1);
     const scoreWidth = this.scoreText.displayWidth;
@@ -327,7 +334,13 @@ export class HudScene extends Phaser.Scene {
     const showRampage = showMission && s.rampage !== null;
     this.missionText
       .setText(s.mission)
-      .setPosition(VIEW.width / 2 - (s.rampage ? 96 : 0), 112)
+      // Target Practice keeps the top centre clear: targets show there.
+      .setPosition(
+        this.hud.config.dailyMode === 'target'
+          ? 184
+          : VIEW.width / 2 - (s.rampage ? 96 : 0),
+        this.hud.config.dailyMode === 'target' ? 132 : 112
+      )
       .setOrigin(s.rampage ? 1 : 0.5, 0.5)
       .setVisible(showMission);
     this.rampageFeedback.update(s.rampage, s.goalCelebration);
@@ -358,10 +371,13 @@ export class HudScene extends Phaser.Scene {
     for (const [dx, setup] of [
       [-152, home],
       [152, away],
-    ] as const)
+    ] as const) {
+      // Target Practice has no second team.
+      if (setup === away && this.hud.config.dailyMode === 'target') continue;
       this.add
         .rectangle(scoreX + dx, scoreY - 2, 16, 28, JERSEY_SWATCH[setup.jersey])
         .setStrokeStyle(2, PAL.white, 0.5);
+    }
     this.scoreText = pixelText(
       this,
       scoreX,
@@ -396,6 +412,12 @@ export class HudScene extends Phaser.Scene {
       this.detailsLayer.visible ||
       this.helpLayer.visible
     );
+  }
+
+  private showTactics(show: boolean) {
+    const shown = show && this.hud.config.dailyMode !== 'target';
+    for (const { button } of this.tacticButtons)
+      button.setVisible(shown).setEnabled(shown);
   }
 
   private releaseInputs() {
@@ -541,8 +563,7 @@ export class HudScene extends Phaser.Scene {
     if (which === 'help') this.refreshHelpKeys(this.hud.controls.keyBindings);
     this.keyPanel?.setVisible(which === 'keys');
     const paused = which !== null;
-    for (const { button } of this.tacticButtons)
-      button.setVisible(!paused).setEnabled(!paused);
+    this.showTactics(!paused);
     this.tacticNotice.setVisible(!paused);
     this.joystick.enabled = !paused;
     this.actionButtons.enabled = !paused;

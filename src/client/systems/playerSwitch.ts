@@ -18,17 +18,17 @@ export function nextSwitchSelection(
   cycle: SwitchCycle,
   time: number
 ) {
-  if (time - cycle.lastAt > INPUT.switchCycleSec || !cycle.players.length) {
-    const players = switchOrder(teammates, controlled, ball, preferred);
-    return { players, index: 0, target: players[0] ?? null };
-  }
-  for (let offset = 1; offset <= cycle.players.length; offset++) {
-    const index = (cycle.index + offset) % cycle.players.length;
-    const target = cycle.players[index];
-    if (target && target !== controlled && target.role !== 'keeper')
-      return { players: cycle.players, index, target };
-  }
-  return { players: cycle.players, index: cycle.index, target: null };
+  if (time - cycle.lastAt <= INPUT.switchCycleSec)
+    for (let offset = 1; offset <= cycle.players.length; offset++) {
+      const index = (cycle.index + offset) % cycle.players.length;
+      const target = cycle.players[index];
+      if (target && target !== controlled && target.role !== 'keeper')
+        return { players: cycle.players, index, target };
+    }
+  // No cycle, or nobody left in it (it can hold only the player just picked,
+  // and each press keeps it alive): start a fresh order.
+  const players = switchOrder(teammates, controlled, ball, preferred);
+  return { players, index: 0, target: players[0] ?? null };
 }
 
 // Only outfielders can be selected by SWITCH, including an AI priority pick.

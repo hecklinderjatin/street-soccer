@@ -45,6 +45,22 @@ const CROWD_ROWS = [PITCH.height + 64, PITCH.height + 112];
 
 type UvRect = { u0: number; v0: number; u1: number; v1: number };
 
+const PLAIN_WALL_KEY = 'court-plain-wall';
+
+// A flat concrete face with a darker footing and coping line.
+function createPlainWall(scene: Phaser.Scene) {
+  if (scene.textures.exists(PLAIN_WALL_KEY)) return;
+  const texture = scene.textures.createCanvas(PLAIN_WALL_KEY, 8, 110);
+  if (!texture) return;
+  const ctx = texture.getContext();
+  ctx.fillStyle = '#9aa1ad';
+  ctx.fillRect(0, 0, 8, 110);
+  ctx.fillStyle = '#6b7280';
+  ctx.fillRect(0, 0, 8, 3);
+  ctx.fillRect(0, 106, 8, 4);
+  texture.refresh();
+}
+
 // Everything static around play: ground, walls, fence, goals, scenery props
 // and the crowd. Built once per match; update() reprojects it every frame.
 export class Court {
@@ -56,16 +72,17 @@ export class Court {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly pitch: PitchGeometry = PITCH
+    private readonly pitch: PitchGeometry = PITCH,
+    // Target Practice: no goals, solid end walls and a plain far wall.
+    private readonly practice = false
   ) {
     createCourtTextures(scene);
     createSceneryTextures(scene);
     this.buildSurfaces();
     this.lines = new PitchLines(scene, DEPTH_GROUND + 1, this.pitch);
-    this.goals = [
-      new Goal(scene, -1, this.pitch),
-      new Goal(scene, 1, this.pitch),
-    ];
+    this.goals = practice
+      ? []
+      : [new Goal(scene, -1, this.pitch), new Goal(scene, 1, this.pitch)];
     this.crowd = new Crowd(
       scene,
       DEPTH_CROWD,
@@ -104,8 +121,6 @@ export class Court {
 
   private buildSurfaces() {
     const { x0, x1, y1 } = GROUND_EXTENT;
-    const W = PITCH.width;
-    const H = PITCH.height;
     const v = (x: number, y: number, z: number) => ({ x, y, z });
     const full: UvRect = { u0: 0, v0: 0, u1: 1, v1: 1 };
 
@@ -130,6 +145,30 @@ export class Court {
     // apartment facade rising from the back of the wall.
     const wh = PITCH.wallHeight;
     const bh = PITCH.backdropHeight;
+    if (this.practice) {
+      // One flat surface up to the facade's height, so targets stand out.
+      createPlainWall(this.scene);
+      this.quad(
+        PLAIN_WALL_KEY,
+        { tl: v(x0, 0, bh), tr: v(x1, 0, bh), bl: v(x0, 0, 0), br: v(x1, 0, 0) },
+        40,
+        4,
+        full,
+        DEPTH_FAR_WALL
+      );
+    } else this.buildStreetWall(x0, x1, wh, bh, T, full);
+    this.buildOtherWalls(x0, x1, T, full);
+  }
+
+  private buildStreetWall(
+    x0: number,
+    x1: number,
+    wh: number,
+    bh: number,
+    T: number,
+    full: UvRect
+  ) {
+    const v = (x: number, y: number, z: number) => ({ x, y, z });
     this.quad(
       BACKDROP_KEY,
       {
@@ -164,13 +203,19 @@ export class Court {
       { u0: 0, v0: BACKDROP_WALL_V, u1: 1, v1: 1 },
       DEPTH_FAR_WALL
     );
+  }
 
+  private buildOtherWalls(x0: number, x1: number, T: number, full: UvRect) {
+    const W = PITCH.width;
+    const H = PITCH.height;
+    const v = (x: number, y: number, z: number) => ({ x, y, z });
     // End walls on each goal line, either side of the goal mouth (the goal
     // stands in the gap). Each segment is a thick block from ya to yb whose
     // end face at yb points toward the camera.
     const eh = this.pitch.endWallHeight;
-    const gTop = (H - this.pitch.goalMouth) / 2;
-    const gBot = (H + this.pitch.goalMouth) / 2;
+    const mouth = this.practice ? 0 : this.pitch.goalMouth;
+    const gTop = (H - mouth) / 2;
+    const gBot = (H + mouth) / 2;
     const endWall = (
       lineX: number,
       side: -1 | 1,

@@ -22,7 +22,7 @@ import {
   type FreeKickGesture,
 } from './controls';
 import Phaser from 'phaser';
-import { BALL, FREE_KICK as FK } from '../../shared/tuning';
+import { BALL, FREE_KICK as FK, TOURNAMENT } from '../../shared/tuning';
 import { BALL_KEY, createBallTexture } from '../art/ballArt';
 import { queueAssets, type Asset } from '../art/gameAssets';
 import { FREE_KICK_GROUND_KEY, freeKickAssets } from '../art/assetList';
@@ -33,14 +33,27 @@ import { freeKickChallenge, startingConfig } from '../challenge';
 import {
   challengeOutcome,
   endlessFreeKick,
+  endlessJourney,
   freeKickRankedMode,
   freeKickRoundLevel,
   infinitySkill,
+  shrinkLabel,
   challengeRandom,
   type FreeKickChallengeConfig,
 } from '../../shared/freeKickChallenge';
 import { DIFFICULTY_LABEL } from '../../shared/types';
 import { PlaygroundLink } from './playgroundLink';
+import { TournamentLink } from '../tournament/link';
+import { judgedDive, tournamentReplay } from '../../shared/tournament';
+import {
+  botDive,
+  botKick,
+  botStrike,
+  hintText,
+  readDive,
+  type BotKick,
+} from './penalty';
+import { penaltyScore, penaltyTurn, shootout } from '../../shared/penalty';
 import { practiceNextLabel, practicePicks } from './practicePicks';
 import {
   ASSET_DOWNLOAD_TIMEOUT_MS,
@@ -82,6 +95,10 @@ import {
   scoreGoal,
   shotXgot,
   startPlay,
+  startDive,
+  settleKeeper,
+  type Dive,
+  type Keeper,
   stepPlay,
   streakMultiplier,
   swipeBow,
@@ -93,7 +110,17 @@ import {
   type Swipe,
 } from './rules';
 
-type Phase = 'loading' | 'aim' | 'runup' | 'flight' | 'next' | 'over';
+// 'ready': the pause before the computer's penalty run-up.
+// 'wait': for a tournament opponent.
+type Phase =
+  | 'loading'
+  | 'wait'
+  | 'aim'
+  | 'ready'
+  | 'runup'
+  | 'flight'
+  | 'next'
+  | 'over';
 
 const MUSIC_VOLUME = 0.8; // the match's mix
 const EFFECTS_VOLUME = 0.25;
@@ -107,7 +134,8 @@ const SOUND_FILES: readonly [string, string][] = [
 const SIDE_KEY = 'street-soccer-freekick-side';
 const HUD = 10_000_000; // over the whole world
 const R = BALL.radius;
-type Gesture = { id: number; mode: FreeKickGesture };
+// 'dive': the keeper's swipe while the computer takes a penalty.
+type Gesture = { id: number; mode: FreeKickGesture | 'dive' };
 
 const BANNER: Record<Outcome, string> = {
   goal: 'GOAL!',
@@ -117,6 +145,7 @@ const BANNER: Record<Outcome, string> = {
   over: 'OVER THE BAR',
   wide: 'WIDE',
   short: 'TOO SOFT',
+  offtarget: 'OFF TARGET',
 };
 
 const SAVE_FEEDBACK = {
@@ -130,6 +159,9 @@ const SAVE_FEEDBACK = {
 // What to try next after a miss (shown on the retry).
 function advice(play: KickPlay) {
   const outcome = play.outcome;
+  if (outcome === 'offtarget') return 'PUT THE BALL THROUGH THE RING';
+  if (play.blockedBy === 'obstacle')
+    return 'GO OVER, UNDER OR CURL ROUND THE BLOCKER';
   if (outcome === 'wall' && play.blockedBy === 'lyer')
     return 'A MAN LIES BEHIND THE WALL: GO OVER OR AROUND';
   if (outcome === 'wall' && play.wall.jumpAt === Infinity)
@@ -210,7 +242,25 @@ export class FreeKickScene extends Phaser.Scene {
   private retries = 0;
   private shotXg = 0;
   private xgTotal = 0;
-  private greatSaves = 0;
+  private greatSaves = 0; // a shootout's saves
+  // A Penalty shootout: whether this turn is a save, the computer's kick,
+  // the player's dive and where its keeper is before the strike.
+  private saving = false;
+  private botKick: BotKick | null = null;
+  private fooled = false; // it switched sides on an early dive
+  // A tournament match (client/tournament): the turn begun ('round:shoot')
+  // and its round, the last round whose own kick was watched, the kick to
+  // save and the other keeper's dive.
+  private tour: TournamentLink | null = null;
+  private tourTurn = '';
+  private tourRound = 0;
+  private tourShown = -1;
+  private incoming: Strike | null = null;
+  private replayDive: Dive | null = null;
+  private dive: Dive | null = null;
+  private diving: Keeper | null = null;
+  private conceded = 0;
+  private faced = 0;
   private setup: KickSetup = makeKick(levelFor(0), Math.random);
   private contact = ballContact(0, 0);
   private power: number = FK.defaultPower;
@@ -266,6 +316,11 @@ export class FreeKickScene extends Phaser.Scene {
   create() {
     const link: unknown = this.registry.get('freekickPlayground');
     this.playground = link instanceof PlaygroundLink ? link : null;
+    const tour: unknown = this.registry.get('freekickTournament');
+    this.tour = tour instanceof TournamentLink ? tour : null;
+    this.tourTurn = '';
+    this.tourRound = 0;
+    this.tourShown = -1;
     this.editing = this.playground?.editing ?? false;
     this.practice =
       this.playground !== null ||
@@ -281,6 +336,7 @@ export class FreeKickScene extends Phaser.Scene {
       Number.isInteger(round) &&
       round >= 0 &&
       (endlessFreeKick(freeKickChallenge()) ||
+        freeKickChallenge().mode === 'penalty' ||
         round < freeKickChallenge().goals)
         ? round
         : null;
@@ -288,7 +344,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.records = new FreeKickRecords();
     this.maxLives = this.challenge?.lives ?? FK.lives;
     this.lives = this.maxLives;
-    if (!this.ranked) this.measure = () => {};
+    if (!this.ranked || this.tour) this.measure = () => {};
     this.overlay = null;
     this.overlayLayer = null;
     createPixelFont(this);
@@ -326,7 +382,8 @@ export class FreeKickScene extends Phaser.Scene {
 
     this.input.keyboard?.addCapture(['ESC', 'TAB']);
     this.input.keyboard?.on('keydown-ESC', (event: KeyboardEvent) => {
-      if (event.repeat || this.playground || this.resultScreen) return;
+      if (event.repeat || this.playground || this.tour || this.resultScreen)
+        return;
       event.preventDefault();
       if (this.practicePanel) {
         this.closePracticePanel();
@@ -336,7 +393,8 @@ export class FreeKickScene extends Phaser.Scene {
       this.setOverlay(this.overlay ? null : 'pause');
     });
     this.input.keyboard?.on('keydown-TAB', (event: KeyboardEvent) => {
-      if (event.repeat || this.playground || this.resultScreen) return;
+      if (event.repeat || this.playground || this.tour || this.resultScreen)
+        return;
       event.preventDefault();
       this.advanceInfo();
     });
@@ -409,6 +467,15 @@ export class FreeKickScene extends Phaser.Scene {
     this.layout();
     this.drawWorld();
     if (this.ranked) playReady('freekick');
+    // A tournament match can\'t be paused, and starts when both are ready.
+    if (this.tour) {
+      this.pauseButton.setVisible(false);
+      this.infoButton.setVisible(false);
+      this.setPhase('wait');
+      this.tour.loaded = true;
+      this.tour.onChange();
+      return;
+    }
     const link = this.playground;
     if (!link) {
       this.introPending = true;
@@ -495,6 +562,7 @@ export class FreeKickScene extends Phaser.Scene {
       this.retries = 0;
     } else this.retries++;
     this.retry = retry;
+    this.newTurn();
     this.band = powerBand(this.setup, this.footContact());
     this.play = null;
     this.strike = null;
@@ -511,7 +579,11 @@ export class FreeKickScene extends Phaser.Scene {
     this.resultFx.hide();
     // What the player can read before the kick: a man lying behind the
     // wall, a keeper cheating toward it.
-    const read = this.setup.wall.lyer
+    const read = this.setup.aim
+      ? 'SCORE THROUGH THE RING'
+      : this.setup.penalty
+      ? ''
+      : this.setup.wall.lyer
       ? 'A MAN LIES BEHIND THE WALL'
       : this.setup.keeperStyle === 'cheat'
         ? 'KEEPER CHEATS TO THE WALL SIDE'
@@ -537,15 +609,166 @@ export class FreeKickScene extends Phaser.Scene {
           ? `PLAYGROUND  ${DIFFICULTY_LABEL[this.challenge.custom.difficulty]}`
           : this.challenge?.mode === 'infinity'
             ? `${infinitySkill(this.goals)}  LEVEL ${this.setup.level.level}`
+            : this.challenge?.mode === 'shrink'
+              ? shrinkLabel(this.goals)
+            : this.challenge?.mode === 'penalty'
+              ? this.turnLabel()
+            : this.challenge?.mode === 'target'
+              ? `TARGET ${this.goals + 1}`
             : this.challenge
               ? `ROUND ${this.goals + 1}  LEVEL ${this.setup.level.level}`
               : this.retry
                 ? 'RETRY'
                 : `LEVEL ${this.setup.level.level}`;
-    this.kickText.setText(`${mode}  ${metres} M`);
+    this.kickText.setText(
+      this.setup.penalty
+        ? this.practice
+          ? `PRACTICE: ${this.saving ? 'SAVE IT' : 'SHOOT'}`
+          : mode
+        : `${mode}  ${metres} M`
+    );
     this.updateHud();
     this.updateXgText();
-    this.setPhase('aim');
+    this.setPhase(this.saving ? 'ready' : 'aim');
+  }
+
+  // Whose turn a shootout is on, and the computer's kick if it is theirs.
+  private newTurn() {
+    this.dive = null;
+    this.diving = null;
+    this.botKick = null;
+    this.saving = this.fooled = false;
+    if (!this.setup.penalty) return;
+    if (this.tour) {
+      this.saving = this.tour.view.turn === 'dive';
+      return;
+    }
+    this.saving = this.practice
+      ? this.practiceRound === 1
+      : penaltyTurn(this.shootoutScore()) === 'save';
+    if (this.saving)
+      this.botKick = botKick(
+        this.difficulty(),
+        this.setup,
+        this.practice
+          ? Math.random
+          : challengeRandom(
+              context?.postId ?? 'local',
+              `penalty:bot:${this.faced}`
+            )
+      );
+  }
+
+  private difficulty() {
+    return (this.challenge ?? freeKickChallenge()).difficulty;
+  }
+
+  private shootoutScore() {
+    const { goals, shots, conceded, faced } = this;
+    return { goals, shots, conceded, faced };
+  }
+
+  private turnLabel() {
+    const turns = this.challenge?.goals ?? 0;
+    const n = (this.saving ? this.faced : this.shots) + 1;
+    const what = this.saving ? 'SAVE' : 'SHOOT';
+    return n > turns
+      ? `SUDDEN DEATH: ${what}`
+      : `${what} ${n} OF ${turns}`;
+  }
+
+  // Where the run stands after the kicks so far.
+  private runState() {
+    const c = this.challenge;
+    if (!c) return 'open';
+    return c.mode === 'penalty'
+      ? shootout(c.goals, this.shootoutScore())
+      : challengeOutcome(this.goals, this.lives, c);
+  }
+
+  // Follows the tournament match: watches each finished kick, then begins
+  // the player's next turn.
+  private tourTick() {
+    const tour = this.tour;
+    if (!tour) return;
+    const v = tour.view;
+    if (this.phase === 'aim') {
+      // (Out of time: the server has moved on.)
+      if (`${v.round}:${v.turn}` !== this.tourTurn) this.setPhase('wait');
+      else
+        this.kickText.setText(
+          v.awaySec === null && !tour.offline
+            ? `${this.turnLabel()}  ${v.secondsLeft}S`
+            : tour.status()
+        );
+      return;
+    }
+    if (this.phase !== 'wait') return;
+    const last = v.last;
+    if (last && last.round > this.tourShown) {
+      this.tourShown = last.round;
+      // The player's own kick, now that the keeper has answered it.
+      if (last.strike) {
+        this.kickText.setText('YOUR KICK');
+        this.saving = false;
+        this.strike = last.strike;
+        this.replayDive = last.dive;
+        this.setPhase('runup');
+        return;
+      }
+    }
+    const turn = `${v.round}:${v.turn}`;
+    if (v.turn !== 'wait' && turn !== this.tourTurn) {
+      this.tourTurn = turn;
+      this.tourRound = v.round;
+      this.incoming = v.incoming;
+      this.tourScore();
+      this.newKick(false);
+    } else if (v.turn === 'wait') {
+      this.tourScore();
+      this.kickText.setText('WAITING');
+      if (v.status === 'done') tour.onWatched();
+    }
+  }
+
+  // The server's score, once this phone has watched every kick in it.
+  private tourScore() {
+    const v = this.tour?.view;
+    if (!v) return;
+    const { goals, shots, conceded, faced } = v.score;
+    // The server counts a round once both have dived: until then this
+    // phone, having watched its save, knows more.
+    if (shots + faced < this.shots + this.faced) return;
+    this.goals = goals;
+    this.shots = shots;
+    this.conceded = conceded;
+    this.faced = faced;
+    this.greatSaves = v.saves;
+    this.updateHud();
+  }
+
+  // The player's dive, from a swipe before or during the computer's shot.
+  private takeDive() {
+    const read = readDive(this.swipe);
+    if (!read || this.dive) return;
+    const early = this.phase === 'runup';
+    if (!early && (!this.play || this.play.outcome !== null)) return;
+    this.swipeTrailUntil = this.clock + 0.35;
+    const now = early
+      ? this.clock - this.phaseAt - FK.runupSec
+      : (this.play?.t ?? 0);
+    this.dive = { ...read, at: now - FK.penaltySwipeGraceSec };
+    if (early) {
+      // Its keeper starts now; the kick takes the same dive on from here.
+      this.diving = startPlay(
+        this.setup,
+        { power: 0, targetY: GOAL_Y, contact: ballContact(0, 0) },
+        () => 0.5
+      ).keeper;
+      startDive(this.diving, this.tour ? judgedDive(this.dive) : this.dive);
+    } else if (this.play)
+      this.play.dive = this.tour ? judgedDive(this.dive) : this.dive;
+    this.tour?.dive(this.tourRound, this.dive);
   }
 
   // This attempt's xG (finishing the estimate if it isn't done yet).
@@ -557,6 +780,10 @@ export class FreeKickScene extends Phaser.Scene {
   // Under the level line: the spot's xG and what a goal from it is worth
   // with the current streak, from the weakest to the best finish.
   private updateXgText() {
+    if (this.setup.aim || this.setup.penalty) {
+      this.xgText.setText('');
+      return;
+    }
     if (!this.xgEstimate?.ready) {
       this.xgText.setText('XG ...');
       return;
@@ -576,10 +803,13 @@ export class FreeKickScene extends Phaser.Scene {
     // In the Playground, only the part of the view above its sheet.
     const shown =
       this.playground && this.editing ? this.playground.viewRatio : 1;
+    const moving = (this.setup.mods?.movingGoal ?? 'off') !== 'off';
     this.cam.frame(
       this.setup.spot,
       this.scale.width,
-      this.scale.height * shown
+      this.scale.height * shown,
+      1,
+      moving ? FK.goalSwayPx : 0
     );
     this.cam.project(GOAL_X, GOAL_Y, BAR_Z / 2, at);
     // The flight's push-in is about a point beyond the goal, which brings
@@ -614,6 +844,12 @@ export class FreeKickScene extends Phaser.Scene {
   }
 
   private shoot(strike: Strike) {
+    // The kick plays once the other keeper has answered it.
+    if (this.tour) {
+      this.tour.shot(this.tourRound, strike);
+      this.setPhase('wait');
+      return;
+    }
     this.beginJourney();
     if (this.shots === 0) {
       this.runStartedAt = this.clock;
@@ -630,15 +866,46 @@ export class FreeKickScene extends Phaser.Scene {
   }
 
   private strikeBall() {
+    if (this.saving && this.botKick) {
+      this.strike = botStrike(this.setup, this.botKick, this.dive);
+      // (Kept now: the strike is copied below.)
+      this.fooled = this.strike !== this.botKick.strike;
+    }
+    if (this.tour && this.saving) this.strike = this.incoming;
     if (!this.strike) return;
     this.measure('first_shot');
-    this.play = startPlay(
-      this.setup,
-      this.strike,
-      this.challenge
-        ? challengeRandom(context?.postId ?? 'local', `defence:${this.goals}`)
-        : Math.random
-    );
+    // The mods' clock carries on from aiming into the flight.
+    this.strike = { ...this.strike, at: this.clock };
+    this.play = this.tour
+      ? // The same ball and keeper the server decides the kick with.
+        tournamentReplay(this.strike, this.saving ? this.dive : this.replayDive)
+      : startPlay(
+          this.setup,
+          this.strike,
+          this.challenge
+            ? challengeRandom(
+                context?.postId ?? 'local',
+                `defence:${this.goals}`
+              )
+            : Math.random
+        );
+    if (this.setup.penalty && !this.tour) {
+      // The player's dive, or the computer keeper's answer to the shot.
+      const dive = this.saving
+        ? this.dive
+        : botDive(
+            this.difficulty(),
+            this.setup,
+            this.strike,
+            this.challenge
+              ? challengeRandom(
+                  context?.postId ?? 'local',
+                  `penalty:keeper:${this.shots - 1}`
+                )
+              : Math.random
+          );
+      if (dive) this.play.dive = dive;
+    }
     const b = this.play.ball;
     this.shotKmh = launchSpeedKmh(b.vx, b.vy, b.vz);
     this.prevBall = { x: b.x, y: b.y, z: b.z };
@@ -651,6 +918,7 @@ export class FreeKickScene extends Phaser.Scene {
   // The play speed wanted now: slower for the last moment before the goal
   // line (the save or the finish) and after a goal.
   private playSpeed(play: KickPlay) {
+    if (this.saving) return 1; // saving is pure timing: no slow motion
     if (this.reducedMotion.matches) return 1;
     if (play.outcome === 'goal')
       return this.clock < this.slowUntil ? FK.slowMoScale : 1;
@@ -690,6 +958,10 @@ export class FreeKickScene extends Phaser.Scene {
     this.outcomeAt = this.clock;
     const outcome = play.outcome;
     if (!outcome) return;
+    if (this.setup.penalty) {
+      this.onPenalty(outcome);
+      return;
+    }
     const xgot = shotXgot(play);
     const xgotLine = `XGOT ${xgot.toFixed(2)}`;
     if (outcome === 'goal') {
@@ -729,6 +1001,10 @@ export class FreeKickScene extends Phaser.Scene {
         true
       );
       if (up) this.hint = `ROUND ${this.goals + 1}: NEW ANGLE, TOUGHER DEFENCE`;
+      else if (this.challenge?.mode === 'target') this.hint = 'NEW TARGET';
+      // Shrink keeps one level: only the goal changes.
+      else if (this.challenge?.mode === 'shrink')
+        this.hint = `NEW SPOT: ${shrinkLabel(this.goals)}`;
       // A Challenge keeps one level: each round is a new, harder spot.
       else if (
         this.challenge &&
@@ -761,7 +1037,11 @@ export class FreeKickScene extends Phaser.Scene {
               ? `${this.lives} ${this.lives === 1 ? 'LIFE' : 'LIVES'} LEFT`
               : '';
       this.showBanner(
-        great ? 'GREAT SAVE!' : BANNER[outcome],
+        great
+          ? 'GREAT SAVE!'
+          : play.blockedBy === 'obstacle'
+            ? 'BLOCKED'
+            : BANNER[outcome],
         outcome === 'saved' ? PAL.blue : PAL.orange,
         [
           play.saveKind ? SAVE_FEEDBACK[play.saveKind] : '',
@@ -776,6 +1056,59 @@ export class FreeKickScene extends Phaser.Scene {
       this.hint = great ? 'UNLUCKY! SAME SPOT, HIGHER XG' : advice(play);
       this.sfx('goal-miss');
     }
+    this.updateHud();
+  }
+
+  // A shootout kick decided, from either side.
+  private onPenalty(outcome: Outcome) {
+    // A keeper who never swiped stayed in the middle.
+    if (this.tour && this.saving && !this.dive)
+      this.tour.dive(this.tourRound, null);
+    const scored = outcome === 'goal';
+    let title: string;
+    let good: boolean; // for the player
+    if (this.saving) {
+      this.faced++;
+      if (scored) this.conceded++;
+      const saved = outcome === 'saved';
+      if (saved) this.greatSaves++;
+      good = !scored;
+      title = scored ? 'THEY SCORE' : saved ? 'SAVED!' : 'THEY MISSED';
+    } else {
+      good = scored;
+      title = scored ? 'GOAL!' : outcome === 'saved' ? 'SAVED' : BANNER[outcome];
+      if (scored) {
+        this.goals++;
+        this.fastestGoalKmh = Math.max(this.fastestGoalKmh, this.shotKmh);
+        this.measure('first_goal');
+        this.bestStreak = Math.max(this.bestStreak, ++this.streak);
+      } else this.streak = 0;
+    }
+    // A won shootout's score is its leaderboard value; the HUD shows goals.
+    if (!this.practice && this.runState() === 'won')
+      this.score = penaltyScore(this.goals - this.conceded, this.greatSaves);
+    const timing = !this.saving
+      ? ''
+      : this.tour && this.dive && this.dive.at < -FK.penaltyEarlySec
+        ? 'DIVED TOO EARLY'
+        : this.fooled
+          ? 'DIVED TOO EARLY: THEY SAW YOU'
+        : scored && this.dive && this.dive.at > FK.penaltyLateSec
+          ? 'DIVED TOO LATE'
+          : '';
+    this.showBanner(
+      title,
+      good ? PAL.yellow : PAL.orange,
+      [
+        timing,
+        this.practice ? 'UNLIMITED PRACTICE' : this.challengeLine(),
+      ]
+        .filter((line) => line !== '')
+        .join('\n'),
+      good
+    );
+    this.sfx(good ? 'goal-celebration' : 'goal-miss');
+    if (!this.reducedMotion.matches) this.cameras.main.shake(180, 0.004);
     this.updateHud();
   }
 
@@ -794,9 +1127,13 @@ export class FreeKickScene extends Phaser.Scene {
 
   private endKick() {
     this.setPhase('next');
+    if (this.tour) {
+      this.clearKick();
+      return;
+    }
     if (
       this.challenge
-        ? challengeOutcome(this.goals, this.lives, this.challenge) !== 'open'
+        ? this.runState() !== 'open'
         : !this.practice && this.lives <= 0
     ) {
       this.gameOver();
@@ -807,7 +1144,23 @@ export class FreeKickScene extends Phaser.Scene {
     const main = this.cameras.main;
     main.fadeOut(half, 0x1d, 0x2b, 0x53);
     main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.newKick(this.practice || !goal);
+      // Every shootout kick is set up afresh.
+      this.newKick(!this.setup.penalty && (this.practice || !goal));
+      main.fadeIn(half, 0x1d, 0x2b, 0x53);
+    });
+  }
+
+  // A tournament kick is over: back to the spot, waiting for the next.
+  private clearKick() {
+    const half = (FK.fadeSec * 1000) / 2;
+    const main = this.cameras.main;
+    main.fadeOut(half, 0x1d, 0x2b, 0x53);
+    main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.play = this.strike = this.dive = this.diving = null;
+      this.saving = false;
+      this.resultFx.hide();
+      this.stage?.setKick(this.cam);
+      this.setPhase('wait');
       main.fadeIn(half, 0x1d, 0x2b, 0x53);
     });
   }
@@ -824,7 +1177,7 @@ export class FreeKickScene extends Phaser.Scene {
 
   private prepareJourney(rematch: boolean) {
     this.journeyStartedAt = null;
-    if (this.playground) {
+    if (this.playground || this.tour) {
       this.journey = null; // building a kick is not a played game
       return;
     }
@@ -848,14 +1201,17 @@ export class FreeKickScene extends Phaser.Scene {
     this.journey.end(
       freeKickJourneyResult(
         this.practice,
-        !!this.challenge &&
-          challengeOutcome(this.goals, this.lives, this.challenge) === 'won',
+        this.runState() === 'won',
         this.goals,
-        this.shots,
+        // (A shootout reports the computer's goals as those against.)
+        this.challenge?.mode === 'penalty'
+          ? this.goals + this.conceded
+          : this.shots,
         this.score,
         this.clock - this.journeyStartedAt,
         quit,
-        !!this.challenge && endlessFreeKick(this.challenge)
+        this.challenge ? endlessJourney(this.challenge) : undefined,
+        this.challenge?.mode === 'penalty'
       )
     );
   }
@@ -874,6 +1230,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.measure = this.ranked ? playAttempt('freekick') : () => {};
     this.score = this.goals = this.streak = this.bestStreak = 0;
     this.xgTotal = this.greatSaves = this.shotXg = 0;
+    this.conceded = this.faced = 0;
     this.lives = this.maxLives;
     this.hint = '';
     this.sfx('match-start');
@@ -943,11 +1300,23 @@ export class FreeKickScene extends Phaser.Scene {
       this.overlay !== null ||
       this.editing ||
       this.practicePanel !== null ||
-      this.phase !== 'aim' ||
       this.gesture ||
       over.length > 0
     )
       return;
+    // (A swipe may start just before the run-up; it counts on release.)
+    if (
+      this.saving &&
+      (this.phase === 'ready' ||
+        this.phase === 'runup' ||
+        this.phase === 'flight')
+    ) {
+      if (this.dive) return;
+      this.gesture = { id: pointer.id, mode: 'dive' };
+      this.swipe = [{ x: pointer.x, y: pointer.y }];
+      return;
+    }
+    if (this.phase !== 'aim') return;
     const mode = freeKickGesture(pointer, this.controlsLayout());
     if (!mode) return;
     this.gesture = { id: pointer.id, mode };
@@ -990,6 +1359,10 @@ export class FreeKickScene extends Phaser.Scene {
     this.onMove(pointer);
     const { mode } = this.gesture;
     this.gesture = null;
+    if (mode === 'dive') {
+      this.takeDive();
+      return;
+    }
     if (mode !== 'swipe' || this.phase !== 'aim') return;
     this.swipeTrailUntil = this.clock + 0.35;
     const swipe = readSwipe(this.swipe);
@@ -1027,7 +1400,17 @@ export class FreeKickScene extends Phaser.Scene {
     const dt = Math.min(0.05, deltaMs / 1000);
     this.clock += dt;
     if (!this.stage) return;
-    if (this.phase === 'runup' && this.clock - this.phaseAt >= FK.runupSec)
+    this.tourTick();
+    if (
+      this.phase === 'ready' &&
+      this.clock - this.phaseAt >=
+        (this.tour ? TOURNAMENT.keeperReadySec : FK.penaltyReadySec)
+    )
+      this.setPhase('runup');
+    if (
+      this.phase === 'runup' &&
+      this.clock - this.phaseAt >= FK.runupSec
+    )
       this.strikeBall();
     if (this.phase === 'aim' && this.xgEstimate && !this.xgEstimate.ready) {
       this.xgEstimate.step(FK.xgStepSamples);
@@ -1063,7 +1446,14 @@ export class FreeKickScene extends Phaser.Scene {
         }
       : { x: spot.x, y: spot.y, z: R };
     const goal = play?.outcome === 'goal';
+    // A dive begun before the strike plays on while the computer runs up.
+    const diveSec = this.clock - this.phaseAt - FK.runupSec;
+    if (!play && this.diving) settleKeeper(this.diving, diveSec);
     stage.render(this.cam, this.setup, play, {
+      rival: this.saving,
+      ...(!play && this.diving
+        ? { keeper: this.diving, keeperSec: diveSec }
+        : {}),
       ball,
       ballAge: play ? play.t : Infinity,
       kicker: this.kickerPose(),
@@ -1086,7 +1476,9 @@ export class FreeKickScene extends Phaser.Scene {
   // rules' contact right of centre) flips the sprite again from the moment
   // of the shot.
   private kickerPose() {
-    const flip = this.side < 0;
+    // The computer always runs up from the same side.
+    const kickerSide = this.saving ? 1 : this.side;
+    const flip = kickerSide < 0;
     const curlLeft = (this.strike?.contact.x ?? 0) > 0;
     const strike = (run: number | null, play: number | null) => {
       const k = kickerFrame(run, play, curlLeft);
@@ -1102,8 +1494,8 @@ export class FreeKickScene extends Phaser.Scene {
       x: spot.x - ux * back - uy * side,
       y: spot.y - uy * back + ux * side,
     });
-    const startSide = this.side * FK.kickerStartSide;
-    const contactSide = this.side * FK.kickerContactSide;
+    const startSide = kickerSide * FK.kickerStartSide;
+    const contactSide = kickerSide * FK.kickerContactSide;
     const start = place(FK.kickerStartBack, startSide);
     if (this.phase === 'runup') {
       const t = Math.min(1, (this.clock - this.phaseAt) / FK.runupSec);
@@ -1199,7 +1591,8 @@ export class FreeKickScene extends Phaser.Scene {
 
   private drawSwipeTrail() {
     const g = this.swipeTrail.clear();
-    const dragging = this.gesture?.mode === 'swipe';
+    const dragging =
+      this.gesture?.mode === 'swipe' || this.gesture?.mode === 'dive';
     const alpha = dragging
       ? 1
       : Phaser.Math.Clamp((this.swipeTrailUntil - this.clock) / 0.35, 0, 1);
@@ -1223,12 +1616,47 @@ export class FreeKickScene extends Phaser.Scene {
     );
   }
 
+  // While the computer takes its penalty: how to dive, and its eyes.
+  private drawKeeping(g: Phaser.GameObjects.Graphics) {
+    const watching =
+      this.phase === 'ready' ||
+      this.phase === 'runup' ||
+      (this.phase === 'flight' && !this.play?.outcome);
+    this.sideButton.setVisible(false);
+    this.swipeLabel.setVisible(watching);
+    this.hintText.setVisible(watching);
+    if (!watching) return;
+    this.swipeLabel
+      .setTint(this.dive ? PAL.yellow : PAL.white)
+      .setText(
+        this.dive
+          ? 'DIVING!'
+          : this.phase === 'ready'
+            ? 'GET READY TO SAVE'
+            : 'SWIPE AS THEY KICK'
+      );
+    const seen = this.botKick;
+    this.hintText.setText(seen ? hintText(seen.hint) : '');
+    this.hintText.setTint(PAL.yellow);
+    if (seen) {
+      const { width, height } = this.hintText;
+      g.fillStyle(PAL.ink, 0.88).fillRoundedRect(
+        this.hintText.x - width / 2 - 14,
+        this.hintText.y - height - 10,
+        width + 28,
+        height + 20,
+        8
+      );
+    }
+  }
+
   private drawControls() {
     const g = this.controls.clear();
     this.aimGuide.clear();
     const show = this.phase === 'aim' && !this.editing;
     const swiping = this.gesture?.mode === 'swipe';
-    this.sideButton.setVisible(!this.editing);
+    // (A tournament replay has no side to change.)
+    this.sideButton.setVisible(!this.editing && (!this.tour || show));
     const practiceUi =
       this.practice &&
       !this.playground &&
@@ -1244,6 +1672,18 @@ export class FreeKickScene extends Phaser.Scene {
     this.swipeLabel.setVisible(show);
     this.launchLabel.setVisible(false);
     this.hintText.setVisible(show && !swiping);
+    if (this.tour && this.phase === 'wait') {
+      this.swipeLabel
+        .setVisible(true)
+        .setTint(PAL.white)
+        .setText(this.tour.status());
+      return;
+    }
+    if (this.saving) {
+      this.drawKeeping(g);
+      return;
+    }
+    this.hintText.setTint(PAL.white);
     if (!show) return;
 
     const ball = this.contactLayout();
@@ -1346,9 +1786,10 @@ export class FreeKickScene extends Phaser.Scene {
     this.streakText = text(3, PAL.yellow);
     this.kickText = text(3).setOrigin(0.5, 0);
     this.xgText = text(2, PAL.yellow).setOrigin(0.5, 0);
+    // (Above the control graphics, which draw its backing.)
     this.hintText = text(2)
       .setOrigin(0.5, 1)
-      .setDepth(HUD + 2);
+      .setDepth(HUD + 3);
     this.resultFx = new ResultFx(this, HUD + 5);
     this.aimGuide = this.add.graphics().setDepth(HUD);
     this.controls = this.add.graphics().setDepth(HUD + 2);
@@ -1583,7 +2024,7 @@ export class FreeKickScene extends Phaser.Scene {
     if (this.phase !== 'aim') return;
     this.hint = '';
     const config = freeKickChallenge();
-    if (this.practiceRound !== null)
+    if (this.practiceRound !== null && config.mode !== 'penalty')
       this.practiceRound = endlessFreeKick(config)
         ? this.practiceRound + 1
         : (this.practiceRound + 1) % Math.max(1, config.goals);
@@ -1620,7 +2061,9 @@ export class FreeKickScene extends Phaser.Scene {
     const levelRow = get('.fk-ps-level-row');
     if (title) pixelLabel(title, 'PRACTICE SETUP');
     if (done) pixelLabel(done, 'DONE');
-    pick?.add(new Option('RANDOM SPOTS', ''));
+    pick?.add(
+      new Option(config.mode === 'penalty' ? 'SHOOTING' : 'RANDOM SPOTS', '')
+    );
     for (const option of picks)
       pick?.add(new Option(option.label, String(option.round + 1)));
     if (!picks.length) pick?.closest('label')?.remove();
@@ -1634,7 +2077,7 @@ export class FreeKickScene extends Phaser.Scene {
     )
       pick.add(
         new Option(
-          `${endlessFreeKick(config) ? 'INFINITY GOAL' : 'CHALLENGE ROUND'} ${this.practiceRound + 1}`,
+          `${config.mode === 'target' ? 'TARGET' : config.mode === 'shrink' ? 'SHRINK GOAL' : endlessFreeKick(config) ? 'INFINITY GOAL' : 'CHALLENGE ROUND'} ${this.practiceRound + 1}`,
           String(this.practiceRound + 1)
         )
       );
@@ -1643,7 +2086,8 @@ export class FreeKickScene extends Phaser.Scene {
         this.practiceRound === null ? '' : String(this.practiceRound + 1);
     if (level) level.value = String(this.practiceLevel);
     const sync = () => {
-      if (levelRow) levelRow.hidden = Boolean(pick?.value);
+      if (levelRow)
+        levelRow.hidden = config.mode === 'penalty' || Boolean(pick?.value);
     };
     const apply = () => {
       const picked = Number(pick?.value || 0);
@@ -1705,6 +2149,25 @@ export class FreeKickScene extends Phaser.Scene {
   }
 
   private updateHud() {
+    if (this.setup.penalty) {
+      this.scoreLabel.setText(
+        this.practice
+          ? this.saving
+            ? 'PRACTICE SAVES'
+            : 'PRACTICE GOALS'
+          : 'YOU - THEM'
+      );
+      this.scoreText.setText(
+        this.practice
+          ? String(this.saving ? this.greatSaves : this.goals)
+          : `${this.goals} - ${this.conceded}`
+      );
+      this.streakText.setText(
+        this.practice ? '' : `PENALTY - ${this.greatSaves} SAVES`
+      );
+      for (const icon of this.lifeIcons) icon.setVisible(false);
+      return;
+    }
     const timed = !this.practice && this.challenge?.mode === 'custom';
     const elapsed = this.records.elapsedMs();
     this.scoreText.setText(
@@ -1719,6 +2182,9 @@ export class FreeKickScene extends Phaser.Scene {
       this.challenge
         ? this.challenge.mode === 'infinity'
           ? `INFINITY - ${this.goals} GOALS`
+          : this.challenge.mode === 'shrink' ||
+              this.challenge.mode === 'target'
+            ? `${this.challenge.mode.toUpperCase()} - ${this.goals} GOALS`
           : this.challenge.mode === 'custom'
             ? this.records.finishLocked
               ? 'RUN COMPLETE'
@@ -1745,6 +2211,17 @@ export class FreeKickScene extends Phaser.Scene {
         : this.shots === 0
           ? 'SCORE TO FINISH: TIMER KEEPS RUNNING'
           : `SHOT ${this.shots + 1} - TIMER KEEPS RUNNING`;
+    if (c.mode === 'penalty') {
+      const state = this.runState();
+      const score = `YOU ${this.goals} - ${this.conceded} THEM`;
+      return state === 'open'
+        ? score
+        : `${score}  ${state === 'won' ? 'YOU WIN!' : 'YOU LOSE'}`;
+    }
+    if (c.mode === 'shrink' || c.mode === 'target')
+      return this.lives <= 0
+        ? `${c.mode.toUpperCase()} RUN COMPLETE`
+        : `${this.goals} GOALS - ${this.lives} ${this.lives === 1 ? 'LIFE' : 'LIVES'} LEFT`;
     if (c.mode === 'infinity' && this.lives <= 0)
       return 'INFINITY RUN COMPLETE';
     if (c.mode === 'infinity')
@@ -1773,6 +2250,9 @@ export class FreeKickScene extends Phaser.Scene {
       elapsedSec: Math.floor(this.clock - this.runStartedAt),
       greatSaves: this.greatSaves,
       xg: Math.round(this.xgTotal * 100),
+      ...(this.challenge?.mode === 'penalty'
+        ? { xg: 0, conceded: this.conceded, faced: this.faced }
+        : {}),
     };
   }
 
@@ -1789,7 +2269,7 @@ export class FreeKickScene extends Phaser.Scene {
       this.records,
       () => this.restart(),
       {
-        won: challengeOutcome(this.goals, this.lives, this.challenge) === 'won',
+        won: this.runState() === 'won',
         config: this.challenge,
       }
     );

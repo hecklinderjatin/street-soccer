@@ -1,3 +1,5 @@
+import { TOURNAMENT } from '../../shared/tuning';
+import { openTournament } from './tournament';
 import { reddit } from '@devvit/web/server';
 import { DAILY_LABEL, dailyObjective } from '../../shared/dailyMode';
 import { FREE_KICK_CHALLENGE_DEFAULT } from '../../shared/freeKickChallenge';
@@ -15,6 +17,12 @@ function postFallback(challenge?: Challenge) {
         'Play Challenge'
       );
     }
+    case 'tournament':
+      return gamePostFallback(
+        'Penalty Tournament',
+        `Play real players in penalty shootouts for ${TOURNAMENT.days} days. The most wins takes the tournament.`,
+        'Play Tournament'
+      );
     case 'casual':
       return gamePostFallback(
         'Custom Match',
@@ -26,6 +34,24 @@ function postFallback(challenge?: Challenge) {
       const lives = `${kick.lives} ${kick.lives === 1 ? 'life' : 'lives'}`;
       if (kick.mode === 'custom' && kick.custom)
         return playgroundPostFallback(kick.custom.distanceM);
+      if (kick.mode === 'penalty')
+        return gamePostFallback(
+          'Free Kick Penalty Shootout',
+          `Take turns with the computer: ${kick.goals} ${kick.goals === 1 ? 'penalty' : 'penalties'} each, then sudden death. Shoot, then dive to save.`,
+          'Play Penalty'
+        );
+      if (kick.mode === 'target')
+        return gamePostFallback(
+          'Free Kick Target',
+          `Start with ${lives}. No keeper or wall: score through the ring as many times as you can.`,
+          'Play Target'
+        );
+      if (kick.mode === 'shrink')
+        return gamePostFallback(
+          'Free Kick Shrink',
+          `Start with ${lives}. The goal gets smaller after every goal: score as many free kicks as you can.`,
+          'Play Shrink'
+        );
       if (kick.mode === 'infinity')
         return gamePostFallback(
           'Free Kick Infinity',
@@ -53,6 +79,11 @@ function postFallback(challenge?: Challenge) {
 // post) the game plays the default Classic match. Casual posts have no ranked scores.
 export const createPost = async (challenge?: Challenge, flairId?: string) => {
   const textFallback = postFallback(challenge);
+  // A Tournament runs from the moment it is posted. Its Practice and art use
+  // the same `freeKick` settings as a Free Kick Penalty post.
+  const tournament = challenge?.matchType === 'tournament';
+  const endsAt = Date.now() + TOURNAMENT.days * 86_400_000;
+  const kicks = tournament || challenge?.matchType === 'freekick';
   const post = challenge
     ? await reddit.submitCustomPost({
         title: challenge.title,
@@ -65,7 +96,7 @@ export const createPost = async (challenge?: Challenge, flairId?: string) => {
             challenge.title,
             challenge.description,
             JSON.stringify(
-              challenge.matchType === 'freekick'
+              kicks
                 ? (challenge.freeKick ?? {})
                 : challenge.config
             ),
@@ -73,7 +104,10 @@ export const createPost = async (challenge?: Challenge, flairId?: string) => {
         },
         postData: {
           matchType: challenge.matchType,
-          ...(challenge.matchType === 'freekick'
+          ...(tournament
+            ? { tournament: { mode: 'penalty', endsAt } }
+            : {}),
+          ...(kicks
             ? challenge.freeKick
               ? { freeKick: challenge.freeKick }
               : {}
@@ -82,9 +116,16 @@ export const createPost = async (challenge?: Challenge, flairId?: string) => {
         },
       })
     : await reddit.submitCustomPost({ title: 'Street Soccer', textFallback });
+  // (The post exists now. Each new match registers it again if this fails.)
+  try {
+    if (tournament) await openTournament(post.id, endsAt);
+  } catch (error) {
+    console.warn('Could not register the tournament:', error);
+  }
   // The stickied comment score-only shares reply to (Devvit Rules).
   try {
-    if (challenge?.matchType !== 'casual') await scoreThread(post.id);
+    if (challenge?.matchType !== 'casual' && !tournament)
+      await scoreThread(post.id);
   } catch (error) {
     console.warn('Could not create the scores comment:', error);
   }

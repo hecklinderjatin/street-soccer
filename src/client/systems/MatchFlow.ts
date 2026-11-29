@@ -91,6 +91,8 @@ export class MatchFlow {
     if (this.phase === 'kickoff' && this.phaseTime >= MATCH.kickoffFreezeSec) {
       this.enter('live');
       this.awaitingKickoff = true;
+      // Target Practice has nobody to pass to: the clock starts at once.
+      if (this.dailyMode === 'target') this.kickedOff();
     } else if (
       this.phase === 'goal' &&
       this.phaseTime >= MATCH.goalHitStopSec + MATCH.celebrationSec
@@ -164,13 +166,23 @@ export class MatchFlow {
     this.goLeft = MATCH.goBannerSec;
   }
 
+  // A Target Practice hit: scored without stopping play.
+  onTargetHit() {
+    if (this.phase !== 'live') return;
+    this.score.home += 1;
+    this.flash('HIT!', MATCH.goBannerSec);
+  }
+
   onGoal(scorer: Team) {
     if (this.phase !== 'live') return;
     this.score[scorer] += 1;
     this.terminalGoal =
-      this.dailyMode === 'survival' &&
-      (this.score.home >= this.goalsToWin ||
-        this.score.away >= this.concededLimit);
+      (this.dailyMode === 'survival' &&
+        (this.score.home >= this.goalsToWin ||
+          this.score.away >= this.concededLimit)) ||
+      // Turndown: a team is down to its keeper.
+      (this.dailyMode === 'turndown' &&
+        Math.max(this.score.home, this.score.away) >= DAILY.turndownGoals);
     this.lastScorer = scorer;
     this.kickoffTeam = scorer === 'home' ? 'away' : 'home';
     this.enter('goal');

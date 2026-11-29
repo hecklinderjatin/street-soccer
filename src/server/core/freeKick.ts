@@ -205,6 +205,9 @@ export async function saveFreeKick(
   // 2026-11-11); a failed run is recorded (games played) but not ranked.
   const config = postFreeKickChallenge(context.postData);
   if (stats.mode === 'challenge' && stats.goals < config.goals) return;
+  // A shootout ranks only when won (its score is 0 otherwise).
+  const penalty = stats.mode === 'penalty';
+  if (penalty && stats.score === 0) return;
   const day = receipt.completedDay ?? run.day,
     guards = [`privacy:deleting:${username}`, gamesDeletedKey(post)];
   const runFinishMs =
@@ -216,7 +219,8 @@ export async function saveFreeKick(
   for (const [kind, value] of [
     ['score', stats.score],
     ['speed', stats.fastestGoalKmh],
-    ['goals', stats.goals], // Infinity's Most Goals board
+    // Infinity's Most Goals board; a Penalty post's Most Saves.
+    ['goals', penalty ? stats.greatSaves : stats.goals],
   ] as const) {
     if (stats.mode === 'custom' && kind !== 'speed') continue;
     if (value === 0 && kind !== 'score') continue;

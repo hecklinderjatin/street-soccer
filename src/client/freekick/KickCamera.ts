@@ -29,7 +29,14 @@ export class KickCamera extends Projector {
 
   // Frames a kick from `spot` for a width x height view. `side`: 1 with
   // the kicker on the ball's right and the controls on the left, -1 mirrored.
-  frame(spot: Spot, width: number, height: number, side: 1 | -1 = 1) {
+  // `sway`: how far a moving goal slides each way, which must stay in view.
+  frame(
+    spot: Spot,
+    width: number,
+    height: number,
+    side: 1 | -1 = 1,
+    sway = 0
+  ) {
     this.view = { width, height };
     const dx = GOAL_X - spot.x;
     const dy = GOAL_Y - spot.y;
@@ -49,7 +56,7 @@ export class KickCamera extends Projector {
     this.yawSin = lookY / look;
 
     const ball = this.ray(spot.x, spot.y, BALL.radius);
-    const posts = [-POST_HALF, POST_HALF].flatMap((off) => [
+    const posts = [-POST_HALF - sway, POST_HALF + sway].flatMap((off) => [
       this.ray(GOAL_X, GOAL_Y + off, 0),
       this.ray(GOAL_X, GOAL_Y + off, BAR_Z),
     ]);
