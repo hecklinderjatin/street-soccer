@@ -243,35 +243,10 @@ try {
     });
     await page.goto(new URL('splash.html?debug', base).href);
     await page.locator('.mobile-play').waitFor();
-    const tag = await page.locator('.mobile-match-tag').textContent();
-    assert.ok(
-      tag.includes(
-        mode === 'hold-lead'
-          ? 'SHIELD'
-          : mode === 'survival'
-            ? 'RAMPAGE'
-            : mode.toUpperCase()
-      )
-    );
-    assert.equal(
-      await page.locator('.mobile-start').textContent(),
-      mode === 'survival' ? '7 / 4' : mode === 'hold-lead' ? '2 – 0' : '0 – 2'
-    );
-    if (mode === 'survival') {
-      assert.equal(
-        await page.locator('.mobile-difficulty').textContent(),
-        'RAMPAGE'
-      );
-      assert.equal(
-        await page.locator('.mobile-difficulty').getAttribute('data-level'),
-        'rising'
-      );
-      assert.ok(
-        (
-          await page.locator('.mobile-difficulty').getAttribute('aria-label')
-        ).includes('goalkeeper')
-      );
-    }
+    assert.equal(await page.locator('.post-title').textContent(),
+      mode === 'hold-lead' ? 'Shield' : mode === 'survival' ? 'Rampage' : 'Comeback');
+    assert.ok((await page.locator('.post-settings').textContent()).includes(
+      mode === 'survival' ? '7 goals · 4 lives' : mode === 'hold-lead' ? '2–0' : '0–2'));
     const feed = await page
       .locator('#mobile-lobby')
       .evaluate((e) => ({ width: e.clientWidth, scroll: e.scrollWidth }));

@@ -1,6 +1,5 @@
 import {
   finishTime,
-  type FreeKickBoard,
   type FreeKickBoards,
 } from '../../shared/freeKick';
 import { pixelLabel } from '../ui/pixelLabel';
@@ -94,10 +93,10 @@ function tabs(onSelect: (kind: Kind) => void) {
 // The feed card: 7-DAY TOP 3 (highest score) with ALL >, which opens the
 // full seven-day board sheet with both categories, paginated to fit.
 export function freeKickFeedBoard() {
-  const ranking = document.createElement('div');
-  ranking.className = 'preview-ranking';
-  ranking.innerHTML =
-    '<div class="mobile-board-heading"><strong></strong><button type="button" class="mobile-more"></button></div><ol class="mobile-leaders"><li>Leaderboard available on Reddit</li></ol><div class="mobile-best"></div>';
+  const ranking = document.createElement('button');
+  ranking.type = 'button';
+  ranking.className = 'mobile-more';
+  ranking.textContent = playground() ? 'Fastest finishes ↗' : '7-day top 3 ↗';
   const modal = document.createElement('div');
   modal.className = 'mobile-board-modal';
   modal.hidden = true;
@@ -110,13 +109,8 @@ export function freeKickFeedBoard() {
     if (!node) throw new Error(`Missing board element ${selector}`);
     return node;
   };
-  pixelLabel(
-    get(ranking, '.mobile-board-heading > strong'),
-    playground() ? 'FASTEST FINISH - TOP 3' : '7-DAY TOP 3'
-  );
-  const more = get<HTMLButtonElement>(ranking, '.mobile-more');
-  pixelLabel(more, 'ALL >');
-  const sheetTitle = get(modal, '.mobile-board-sheet header > strong');
+  const more = ranking;
+  get(modal, '.mobile-board-sheet header > strong').textContent = '7-day leaderboard';
   const rows = get(modal, '.mobile-board-rows');
   const status = get(modal, '.mobile-board-status');
   const prev = get<HTMLButtonElement>(modal, '.mobile-board-prev');
@@ -145,47 +139,7 @@ export function freeKickFeedBoard() {
     return li;
   };
 
-  function drawPreview(data: FreeKickBoard | string) {
-    const list = get(ranking, '.mobile-leaders');
-    const best = get(ranking, '.mobile-best');
-    list.replaceChildren();
-    if (typeof data === 'string' || !data.top.length) {
-      const li = document.createElement('li');
-      li.textContent =
-        typeof data === 'string'
-          ? data
-          : playground()
-            ? 'No finishes yet. Set the first!'
-            : 'No scores yet. Set the first!';
-      list.append(li);
-    } else
-      for (const leader of data.top.slice(0, 3))
-        list.append(
-          row(
-            leader.rank,
-            leader.username,
-            value(firstKind(), leader.value)
-          )
-        );
-    best.textContent =
-      typeof data !== 'string' && data.me
-        ? `Your best: #${data.me.rank} · ${value(firstKind(), data.me.value)}${tries(data.me.attempts)}`
-        : '';
-  }
-
   function drawSheet() {
-    pixelLabel(
-      sheetTitle,
-      kind === 'finish'
-        ? '7-DAY FASTEST FINISH'
-        : kind === 'score'
-          ? '7-DAY LEADERBOARD'
-          : kind === 'goals'
-            ? penalty()
-              ? '7-DAY MOST SAVES'
-              : '7-DAY MOST GOALS'
-            : '7-DAY FASTEST GOALS'
-    );
     category.select(kind);
     rows.replaceChildren();
     if (!full) {
@@ -245,14 +199,6 @@ export function freeKickFeedBoard() {
     if (!modal.hidden) drawSheet();
   };
   window.addEventListener('resize', resize);
-  void fetchBoards(3)
-    .then((data) => {
-      if (!destroyed)
-        drawPreview(data[firstKind()] ?? { top: [], me: null });
-    })
-    .catch(() => {
-      if (!destroyed) drawPreview('Leaderboard available on Reddit');
-    });
   return {
     ranking,
     modal,

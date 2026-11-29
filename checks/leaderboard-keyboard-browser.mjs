@@ -37,7 +37,7 @@ try {
       return route.fulfill({ path: resolve('dist/client', '.' + pathname) });
     });
     await page.goto('http://localhost/splash.html');
-    const opener = page.getByRole('button', { name: 'ALL >', exact: true });
+    const opener = page.locator('.mobile-more');
     const dialog = page.getByRole('dialog');
     const close = page.getByRole('button', { name: 'Close leaderboard' });
     const next = page.getByRole('button', { name: 'NEXT ›', exact: true });

@@ -1,0 +1,167 @@
+.post-preview {
+  --cream: #fff1da;
+  --teal: #006c65;
+}
+.post-preview .post-brand,
+.post-preview .post-details {
+  color: var(--cream);
+  font-family: Inter, system-ui, sans-serif;
+}
+.post-brand {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  padding: 0.8rem clamp(16px, 4vw, 36px) 2rem;
+  font-size: clamp(16px, 3vw, 22px);
+  font-weight: 750;
+  background: linear-gradient(#111a, transparent);
+  pointer-events: none;
+}
+.post-brand i {
+  display: inline-block;
+  margin-left: 0.55em;
+  width: 1.35em;
+  height: 0.7em;
+  transform: skew(-24deg);
+  background: linear-gradient(
+    to right,
+    #168e86 30%,
+    transparent 30% 35%,
+    #edbb41 35% 65%,
+    transparent 65% 70%,
+    #dd7133 70%
+  );
+}
+.post-preview .post-details {
+  padding: 8px clamp(16px, 4vw, 36px) 6px;
+}
+.post-preview .post-details::before {
+  inset: -70px 0 0;
+  background: linear-gradient(transparent, #141318ad 28%, #141318ef);
+}
+.post-category {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.post-details .post-title {
+  margin: 2px 0;
+  font-size: clamp(22px, 5vw, 32px);
+  line-height: 1.15;
+}
+.post-settings {
+  margin: 3px 0 10px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions > :only-child,
+:is(#mobile-lobby, .freekick-lobby).post-preview
+  .post-actions
+  > :nth-child(2):last-child,
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions .mobile-play {
+  grid-column: 1 / -1;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions :is(a, button),
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-footer button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  font:
+    650 15px/1.2 Inter,
+    system-ui,
+    sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions .mobile-play {
+  background: var(--teal);
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  clip-path: none;
+  text-decoration: none;
+  font-size: 18px;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid #fff4;
+  font-size: 13px;
+  min-height: 36px;
+}
+.post-count .preview-games {
+  color: inherit;
+  font: inherit;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-footer button {
+  font-size: 13px;
+  text-align: right;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-actions > :focus-visible,
+:is(#mobile-lobby, .freekick-lobby).post-preview
+  .post-footer
+  button:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: -3px;
+}
+
+:is(#mobile-lobby, .freekick-lobby).post-preview .post-footer button[hidden] {
+  display: none;
+}
+
+@media (max-height: 320px) {
+  .post-preview .post-details {
+    max-height: 78%;
+    overflow-y: auto;
+    background: #171717dc;
+  }
+}
+
+.post-preview .mobile-board-modal {
+  background: #101111a8;
+}
+.post-preview .mobile-board-sheet {
+  font:
+    14px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  color: var(--cream);
+  background: #232423;
+  border: 1px solid #fff3;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #0005;
+}
+.post-preview .mobile-board-sheet header {
+  color: inherit;
+  font-size: 20px;
+}
+.post-preview .leaderboard-tabs button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-bottom: 2px solid #fff3;
+}
+.post-preview .leaderboard-tabs button[aria-pressed='true'] {
+  border-color: #37c8ae;
+}
+.post-preview .mobile-board-rows strong {
+  color: #a8eccb;
+  font-variant-numeric: tabular-nums;
+}
+:is(#mobile-lobby, .freekick-lobby).post-preview .mobile-board-close {
+  background: transparent;
+  border: 0;
+}

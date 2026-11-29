@@ -336,11 +336,11 @@ try {
     '20.000 s\nFINISH TIME'
   );
   await page.goto('http://localhost/splash.html');
+  await page.locator('.mobile-more').click();
   await page
-    .locator('.mobile-leaders')
+    .locator('.mobile-board-rows')
     .getByText('12.347 s', { exact: true })
     .waitFor();
-  await page.locator('.mobile-more').click();
   await page
     .getByRole('button', { name: 'FASTEST FINISH', exact: true })
     .waitFor();

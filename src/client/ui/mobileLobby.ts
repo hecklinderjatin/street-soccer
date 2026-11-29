@@ -1,10 +1,8 @@
 import {
   DAILY_LABEL,
-  dailyObjective,
   resultLabel,
   survivalLimits,
   isRaceMode,
-  survivalProgression,
 } from '../../shared/dailyMode';
 import { playerName } from '../playerName';
 import type {
@@ -14,8 +12,13 @@ import type {
 import { POST_TYPE_LABEL, type PostType } from '../../shared/postType';
 import { formatClock } from '../../shared/matchConfig';
 import { DIFFICULTY_LABEL, type MatchConfig } from '../../shared/types';
-import { css, JERSEY_SWATCH } from './palette';
-import { pixelLabel } from './pixelLabel';
+import { chaosLabel } from '../../shared/chaos';
+import {
+  gamesPlayed,
+  previewBrand,
+  setGamesPlayed,
+  titleCase,
+} from './postPreview';
 import { boardPageSize } from './boardPageSize';
 import { leaderboardDialog } from './leaderboardDialog';
 
@@ -23,7 +26,6 @@ import { leaderboardDialog } from './leaderboardDialog';
 // fills the portrait card; settings sit over a gradient at its lower edge.
 export function createMobileLobby(
   config: MatchConfig,
-  description: string,
   onPlay: (event: MouseEvent) => void,
   onMore: () => void,
   type: PostType,
@@ -31,120 +33,78 @@ export function createMobileLobby(
 ) {
   const element = document.createElement('section');
   element.id = 'mobile-lobby';
+  element.className = 'post-preview';
   element.innerHTML = `
     <div class="preview-stage" aria-label="Live AI match preview"></div>
-    <header class="mobile-lobby-header"><strong>STREET SOCCER</strong><div class="preview-match-summary" aria-label="Match settings"><strong class="mobile-time" aria-label="Match duration"></strong><span class="mobile-difficulty preview-difficulty" aria-label="AI difficulty"></span><span class="preview-custom">CUSTOM SETTINGS</span></div></header>
-    <div class="mobile-lobby-details">
-      <div class="preview-card-top"><div class="mobile-match-tag"></div></div>
-      <div class="preview-teams-row"><div class="mobile-teams"><div class="mobile-home"></div><span>VS</span><div class="mobile-away"></div></div>
-      <div class="mobile-match-facts"><div><small>START SCORE</small><strong class="mobile-start"></strong></div></div></div>
-      <div class="mobile-formations"></div>
-      <p class="mobile-challenge"></p>
-      <div class="preview-actions"><button class="mobile-play">PLAY MATCH</button><button class="mobile-casual">PLAY CUSTOM</button></div>
-      <div class="preview-activity"><span><i class="activity-icon"></i> GAMES PLAYED</span><strong class="preview-games" aria-label="Games played">—</strong></div>
-      <div class="preview-ranking">
-        <div class="mobile-board-heading"><strong>7-DAY TOP 3</strong><button class="mobile-more">ALL ›</button></div>
-        <ol class="mobile-leaders"><li>Leaderboard available on Reddit</li></ol>
-        <div class="mobile-best"></div>
-      </div>
+    ${previewBrand}
+    <div class="mobile-lobby-details post-details">
+      <div class="post-category"></div><h1 class="post-title"></h1>
+      <p class="post-settings"></p>
+      <div class="post-actions"><button class="mobile-play"></button></div>
+      <footer class="post-footer">${gamesPlayed}<button class="mobile-more"></button></footer>
     </div>
     <div class="mobile-board-modal" hidden role="dialog" aria-label="7-day leaderboard">
-      <div class="mobile-board-sheet"><header><strong>7-DAY LEADERBOARD</strong><button class="mobile-board-close" aria-label="Close leaderboard">✕</button></header><div class="leaderboard-tabs" role="group" aria-label="Leaderboard category"><button class="mobile-board-match">MATCH RESULTS</button><button class="mobile-board-speed">FASTEST GOALS</button></div><ol class="mobile-board-rows"></ol><p class="mobile-board-status"></p><footer><button class="mobile-board-prev">‹ PREV</button><button class="mobile-board-next">NEXT ›</button></footer></div>
+      <div class="mobile-board-sheet"><header><strong>7-day leaderboard</strong><button class="mobile-board-close" aria-label="Close leaderboard">✕</button></header><div class="leaderboard-tabs" role="group" aria-label="Leaderboard category"><button class="mobile-board-match">MATCH RESULTS</button><button class="mobile-board-speed">FASTEST GOALS</button></div><ol class="mobile-board-rows"></ol><p class="mobile-board-status"></p><footer><button class="mobile-board-prev">‹ PREV</button><button class="mobile-board-next">NEXT ›</button></footer></div>
     </div>`;
   const get = (selector: string) => {
     const node = element.querySelector<HTMLElement>(selector);
     if (!node) throw new Error(`Missing lobby element ${selector}`);
     return node;
   };
-  element.classList.toggle('is-casual', type === 'casual');
-  element.classList.toggle('is-daily-template', Boolean(config.dailyMode));
-  if (isRaceMode(config.dailyMode))
-    get('.mobile-board-match').textContent = 'FASTEST CLEARS';
-  if (isRaceMode(config.dailyMode))
-    get('.mobile-board-heading > strong').textContent = 'FASTEST CLEARS';
-  get('.mobile-match-tag').textContent = config.dailyMode
-    ? DAILY_LABEL[config.dailyMode]
-    : POST_TYPE_LABEL[type];
-  get('.mobile-home').textContent = config.home.name;
-  get('.mobile-home').style.borderColor = css(
-    JERSEY_SWATCH[config.home.jersey]
-  );
-  get('.mobile-away').textContent = config.away.name;
-  get('.mobile-away').style.borderColor = css(
-    JERSEY_SWATCH[config.away.jersey]
-  );
-  get('.mobile-formations').textContent =
-    `${config.home.formation}  vs  ${config.away.formation}`;
-  get('.mobile-time').textContent = formatClock(config.durationSec);
-  get('.mobile-difficulty').textContent =
-    config.dailyMode === 'survival'
-      ? 'RAMPAGE'
-      : DIFFICULTY_LABEL[config.difficulty];
-  get('.mobile-difficulty').dataset.level =
-    config.dailyMode === 'survival' ? 'rising' : config.difficulty;
-  if (config.dailyMode === 'survival') {
-    const description = `Opponent difficulty: ${survivalProgression(config)}. Each goal you score raises the outfield AI and goalkeeper, up to Pro.`;
-    get('.mobile-difficulty').title = description;
-    get('.mobile-difficulty').setAttribute('aria-label', description);
-  }
-  if (config.dailyMode === 'target') {
-    get('.mobile-home').textContent = playerName();
-    get('.mobile-away').textContent = 'THE WALL';
-    get('.mobile-formations').textContent = 'ONE PLAYER  -  ONE TARGET AT A TIME';
-    get('.mobile-difficulty').textContent = 'TARGETS';
-    get('.mobile-match-facts small').textContent = 'GOAL';
-    get('.mobile-board-match').textContent = 'MOST HITS';
-    get('.mobile-board-speed').textContent = 'FASTEST HITS';
-  }
-  get('.mobile-time').hidden = type === 'casual';
-  get('.mobile-difficulty').hidden = type === 'casual';
-  get('.preview-custom').hidden = type !== 'casual';
-  if (config.dailyMode === 'survival')
-    get('.mobile-match-facts small').textContent = 'GOALS / LIVES';
-  get('.mobile-start').textContent =
-    config.dailyMode === 'target'
-      ? 'MOST HITS'
-      : config.dailyMode === 'survival'
-      ? `${survivalLimits(config).goals} / ${survivalLimits(config).conceded}`
-      : `${config.startGoalsFor ?? 0} – ${config.startGoalsAgainst}`;
-  get('.mobile-challenge').textContent =
-    [dailyObjective(config), description].filter(Boolean).join(' ') ||
-    (type === 'casual'
-      ? 'Choose your formations, difficulty and match time.'
-      : 'Outplay the opposition. Own the street.');
-  get('.mobile-challenge').hidden =
-    type !== 'casual' && !description && !config.dailyMode;
-  const pixelSelectors = [
-    '.mobile-lobby-header > strong',
-    '.mobile-match-tag',
-    '.mobile-home',
-    '.mobile-away',
-    '.mobile-time',
-    '.mobile-difficulty',
-    '.preview-custom',
-    '.mobile-start',
-    '.mobile-board-heading > strong',
-    '.mobile-board-sheet header > strong',
-  ];
-  pixelSelectors.forEach((selector) => {
-    const node = get(selector);
-    pixelLabel(node, node.textContent ?? '');
-  });
-  pixelLabel(
-    get('.mobile-play'),
-    type === 'casual'
-      ? 'PLAY CUSTOM'
+  const casual = type === 'casual';
+  const mode = config.dailyMode;
+  const race = isRaceMode(mode);
+  const target = mode === 'target';
+  get('.post-category').textContent = POST_TYPE_LABEL[type];
+  get('.post-title').textContent = mode
+    ? titleCase(DAILY_LABEL[mode])
+    : casual
+      ? 'Custom match'
       : type === 'classic'
-        ? 'PLAY CLASSIC'
-        : 'PLAY CHALLENGE'
-  );
-  pixelLabel(get('.mobile-casual'), 'PLAY CUSTOM');
-  get('.mobile-casual').hidden = type === 'casual';
-  get('.mobile-casual').addEventListener('click', onCasual);
+        ? 'Classic match'
+        : 'Match challenge';
+  const teams = target
+    ? playerName()
+    : `${config.home.name} vs ${config.away.name}`;
+  const limits = survivalLimits(config);
+  const score =
+    mode === 'survival'
+      ? `${limits.goals} goals · ${limits.conceded} lives`
+      : `${config.startGoalsFor ?? 0}–${config.startGoalsAgainst}`;
+  get('.post-settings').textContent = [
+    teams,
+    !casual && !target && score,
+    !casual && formatClock(config.durationSec),
+    !casual &&
+      !target &&
+      mode !== 'survival' &&
+      titleCase(DIFFICULTY_LABEL[config.difficulty]),
+    chaosLabel(config),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  get('.mobile-play').textContent = casual
+    ? 'Play Custom'
+    : type === 'classic'
+      ? 'Play Classic'
+      : 'Play Challenge';
+  if (!casual) {
+    const custom = document.createElement('button');
+    custom.textContent = 'Play Custom';
+    custom.addEventListener('click', onCasual);
+    get('.post-actions').append(custom);
+  }
+  if (race || target)
+    get('.mobile-board-match').textContent = target
+      ? 'MOST HITS'
+      : 'FASTEST CLEARS';
+  if (target) get('.mobile-board-speed').textContent = 'FASTEST HITS';
   const more = get('.mobile-more');
+  more.hidden = casual;
+  more.textContent =
+    (race ? 'Fastest clears' : target ? 'Most hits' : '7-day top 3') + ' ↗';
   const modal = get('.mobile-board-modal');
   const dialog = leaderboardDialog(modal, more, get('.mobile-board-close'));
-  pixelLabel(more, 'ALL >');
   get('.mobile-play').addEventListener('click', onPlay);
   more.addEventListener('click', onMore);
   const row = (
@@ -168,41 +128,10 @@ export function createMobileLobby(
       resizeBoard?.();
     },
     setGamesPlayed(count: number | null) {
-      get('.preview-games').textContent =
-        count === null ? '—' : count.toLocaleString();
-      get('.preview-games').title =
-        count === null
-          ? 'Game count unavailable'
-          : `${count} completed matches on this post`;
-    },
-    setBoard(data: DailyLeadersResponse | string) {
-      const list = get('.mobile-leaders');
-      list.replaceChildren();
-      if (typeof data === 'string' || !data.top.length) {
-        const li = document.createElement('li');
-        li.textContent =
-          typeof data === 'string'
-            ? data
-            : isRaceMode(config.dailyMode)
-              ? 'No finishers yet. Set the first time!'
-              : 'No scores yet. Set the first!';
-        list.append(li);
-      } else data.top.slice(0, 3).forEach((leader) => list.append(row(leader)));
-      get('.mobile-best').textContent =
-        typeof data !== 'string' && data.me
-          ? `Your best: #${data.me.rank} · ${resultLabel(data.me)}`
-          : '';
+      setGamesPlayed(element, count);
     },
     async showBoard(onReddit: boolean, category: 'match' | 'speed' = 'match') {
       const speed = category === 'speed';
-      pixelLabel(
-        get('.mobile-board-sheet header > strong'),
-        speed
-          ? '7-DAY FASTEST GOALS'
-          : isRaceMode(config.dailyMode)
-            ? '7-DAY FASTEST CLEARS'
-            : '7-DAY LEADERBOARD'
-      );
       get('.mobile-board-match').setAttribute('aria-pressed', String(!speed));
       get('.mobile-board-speed').setAttribute('aria-pressed', String(speed));
       get('.mobile-board-match').onclick = () =>

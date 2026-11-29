@@ -1,4 +1,4 @@
-import { PITCH, CHAOS } from './tuning';
+import { PITCH, CHAOS, TARGET } from './tuning';
 import type { MatchConfig, ChaosEffect } from './types';
 export type { ChaosEffect } from './types';
 
@@ -43,7 +43,12 @@ export function chaosRules(
 ): ChaosRules {
   // Target Practice has no goals: both end walls are solid at any height.
   if (config.mode !== 'casual' && config.dailyMode === 'target')
-    return { ...NORMAL_RULES, pitch: TARGET_PITCH };
+    return {
+      ...NORMAL_RULES,
+      pitch: TARGET_PITCH,
+      movement: TARGET.movement,
+      power: TARGET.power,
+    };
   if (
     config.mode === 'casual' ||
     config.dailyMode !== 'chaos' ||

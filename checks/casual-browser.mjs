@@ -684,7 +684,7 @@ try {
       else
         await page.waitForFunction(() => window.__game?.scene.isActive('Menu'));
       if (type !== 'casual') {
-        await page.getByRole('button', { name: 'ALL >', exact: true }).click();
+        await page.locator('.mobile-more').click();
         await page
           .getByRole('button', { name: 'FASTEST GOALS', exact: true })
           .click();
@@ -702,10 +702,10 @@ try {
       }
       const label =
         type === 'casual'
-          ? 'PLAY CUSTOM'
+          ? 'Play Custom'
           : type === 'classic'
-            ? 'PLAY CLASSIC'
-            : 'PLAY CHALLENGE';
+            ? 'Play Classic'
+            : 'Play Challenge';
       await page.getByRole('button', { name: label, exact: true }).click();
       await page.waitForFunction(() =>
         window.hostMessages.some((message) => message.immersiveMode?.entryUrl)
@@ -721,7 +721,7 @@ try {
       );
       if (type !== 'casual') {
         await page
-          .getByRole('button', { name: 'PLAY CUSTOM', exact: true })
+          .getByRole('button', { name: 'Play Custom', exact: true })
           .click();
         await page.waitForFunction(() =>
           window.hostMessages.some((message) =>

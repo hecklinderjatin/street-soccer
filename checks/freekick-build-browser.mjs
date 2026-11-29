@@ -95,7 +95,7 @@ try {
     );
     await page.locator('.mobile-play').waitFor();
     if (freeKick) {
-      const create = page.getByRole('link', { name: 'CREATE', exact: true });
+      const create = page.getByRole('link', { name: 'Create', exact: true });
       await create.waitFor();
       assert.equal(await create.getAttribute('href'), 'freekick-playground.html');
     }

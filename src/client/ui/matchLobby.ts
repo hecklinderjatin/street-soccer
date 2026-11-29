@@ -1,7 +1,6 @@
 import { context, requestExpandedMode } from '@devvit/web/client';
-import type { DailyLeadersResponse } from '../../shared/api';
 import { journeySettings } from '../../shared/journeys';
-import { currentPostType, postChallenge, startingConfig } from '../challenge';
+import { currentPostType, startingConfig } from '../challenge';
 import { readGamesPlayed } from '../gameCount';
 import { journeyAppReady } from '../journeys';
 import { measurePlay } from '../playMetrics';
@@ -27,7 +26,6 @@ export function mountMatchLobby(inline: boolean, loadLocalGame?: () => void) {
   };
   const lobby = createMobileLobby(
     config,
-    postChallenge()?.description ?? '',
     (event) => play(event, type === 'casual'),
     () => void lobby.showBoard(Boolean(context?.postId)),
     type,
@@ -37,26 +35,13 @@ export function mountMatchLobby(inline: boolean, loadLocalGame?: () => void) {
   journeyAppReady();
   const refresh = async () => {
     if (document.hidden) return;
-    const counter = readGamesPlayed()
+    await readGamesPlayed()
       .then((count) => {
         if (lobby.element.isConnected) lobby.setGamesPlayed(count);
       })
       .catch(() => {
         if (lobby.element.isConnected) lobby.setGamesPlayed(null);
       });
-    const leaderboard = async () => {
-      if (type === 'casual' || !context?.postId) return;
-      try {
-        const response = await fetch('/api/daily-leaders');
-        if (!response.ok) throw new Error('Leaderboard unavailable');
-        const board: DailyLeadersResponse = await response.json();
-        if (lobby.element.isConnected) lobby.setBoard(board);
-      } catch {
-        if (lobby.element.isConnected)
-          lobby.setBoard('Scores unavailable. Try again soon.');
-      }
-    };
-    await Promise.all([counter, leaderboard()]);
   };
   const onFocus = () => {
     void refresh();

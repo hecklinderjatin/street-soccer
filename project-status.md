@@ -8,6 +8,10 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+Post previews use a cream wordmark and teal Play action over the live court. Mode settings occupy a single wrapping line. The feed leaderboard uses a charcoal panel with an underlined active tab. Chromium verified live canvases and controls on Penalty, Playground and Turndown at 320×400, 390×500 and 844×390, and leaderboard keyboard navigation on Classic, Daily and Free Kick.
+
+Daily Target players move 20% faster and shoot with 50% more launch speed and lift.
+
 **Tournament rounds are played together (2026-11-29).** Replaces the one-kick-at-a-time order below. Each round both players shoot (15 s; 25 s after a round, to watch the replays), then each saves the other's kick (15 s), then each watches their own. A kick is sent to its keeper only once both have shot. 3 rounds, then sudden death; 15 rounds at most. A round never times out on a player who has stopped checking in, so the 30 s disconnect rule decides it. Phones check every 0.4 s while waiting (1 s otherwise), and the pause before the kick to save is 0.6 s.
 
 **Penalty Tournament (2026-11-29).** Create match > Tournament > Penalty (moderators) posts a 7-day tournament. Card: time left, PLAY TOURNAMENT, PRACTICE (solo shooting or saving) and the top 3. Players are paired in the order they tap FIND MATCH and both press READY (20 s). 3 kicks each, then sudden death; the keeper gets the shooter's kick and watches it replayed. 15 s to shoot (else a miss) or dive (else stays central); 30 s offline gives the other player the win; both offline cancels. A win is 1 point (ties: win rate, goal difference, saves); each day the first 10 matches count, with one counted win over the same player. No new matches in the last 10 minutes; a scheduled task comments the winner. Code: `src/shared/tournament.ts` (rules), `src/server/core/tournament.ts`, `src/server/routes/tournament.ts`, `src/client/tournament/`; the shot rules moved to `src/shared/freeKickRules.ts` so both sides share them. Checked with `npm run test:tournament` (mock Redis) and a two-phone headless Chrome match against the real routes. **Not yet tried on Reddit or a real phone.**
@@ -909,6 +913,10 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+Keep the feed overlay compact by omitting descriptions and opening rankings on demand.
+
+Use the Daily Target match rules for both multipliers so the playable challenge and its preview share the same physics.
+
 - **Tournament, rounds together (user, 2026-11-29):** both shoot, then both save, to cut waiting. Shooting and saving need the same skill as before; it loses the one-kick-at-a-time suspense.
 
 - **Tournament, friendly matches (user, 2026-11-29):** set aside for now.
@@ -1473,6 +1481,10 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+Check the updated feed cards in the Reddit mobile client.
+
+Playtest Daily Target on a phone to check shot timing against the smaller targets.
+
 - Playtest the Tournament on Reddit with two accounts: pairing, request limits at one check-in per second, pitch loading time inside the 20 s Ready window, closing the app mid-match, and the scheduled winner comment.
 - Tournament friendly matches (share link, no points), set aside by the user.
 
@@ -1991,6 +2003,10 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-29 — Applied the minimal live-court overlay to match, Free Kick, Playground and Tournament previews.
+
+- 2026-11-29 — Increased Daily Target movement by 20% and shot power by 50%.
 
 - **2026-11-29.** Fix Tournament matchmaking crash on dev: a match saved by the earlier turn-by-turn version is now ignored.
 

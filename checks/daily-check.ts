@@ -588,7 +588,10 @@ console.log(
     made.config
   );
   assert.ok(!line.includes(' vs ') && !line.includes(' AI'));
-  assert.equal(chaosRules(target).pitch.goalMouth, 0);
+  const rules = chaosRules(target);
+  assert.equal(rules.pitch.goalMouth, 0);
+  assert.equal(rules.movement, 1.2);
+  assert.equal(rules.power, 1.5);
 
   // One fixed sequence per post, on the wall, apart and shrinking.
   const sequence = (seed: string) =>

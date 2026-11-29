@@ -113,11 +113,11 @@ try {
     await page.goto(new URL('splash.html?debug', base).href);
     await page.locator('.mobile-play').waitFor();
     assert.equal(
-      await page.locator('.mobile-match-tag').textContent(),
-      'CHAOS'
+      await page.locator('.post-title').textContent(),
+      'Chaos'
     );
     assert.ok(
-      (await page.locator('.mobile-challenge').textContent()).includes(
+      (await page.locator('.post-settings').textContent()).includes(
         `${strength}%`
       )
     );
