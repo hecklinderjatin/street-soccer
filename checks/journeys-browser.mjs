@@ -87,7 +87,20 @@ try {
       events.length = 0; // next navigation is a fresh expanded page
     }
     await page.goto(new URL('index.html?debug', base).href);
-    await page.getByRole('dialog', {name: 'Match details'}).waitFor();
+    const details = page.getByRole('dialog', { name: 'Match details' });
+    const bindings = page.getByRole('dialog', { name: 'Key bindings' });
+    await details.waitFor();
+    if (failure === 'none') {
+      await details.getByRole('button', { name: 'Key bindings' }).click();
+      await bindings
+        .getByRole('button', { name: 'Back to match details' })
+        .click();
+      await details.waitFor();
+      assert.equal(
+        await page.evaluate(() => window.__game.scene.isPaused('Match')),
+        true
+      );
+    }
     assert.equal(
       events.filter((v) => v.path.endsWith('/start')).length,
       0,
@@ -155,12 +168,45 @@ try {
       )
         await page.waitForTimeout(20);
     await page.keyboard.press('Escape');
-    await page.waitForFunction(
-      () => window.__game.scene.getScene('Hud').pauseLayer.visible
-    );
+    const pause = page.getByRole('dialog', { name: 'Paused' });
+    await pause.waitFor();
     await page.waitForFunction(() => window.__game.scene.isPaused('Match'));
-    await page.waitForTimeout(100); // allow Phaser to refresh visible hit areas
-    await page.mouse.click(640, 560); // Desktop QUIT
+    if (failure === 'none') {
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.locator(':focus').textContent(), 'Key bindings');
+      await page.keyboard.press('Enter');
+      const pass = (key) =>
+        bindings.getByRole('button', { name: 'Pass / tackle · ' + key });
+      await pass('N').click();
+      await page.keyboard.press('w');
+      assert.match(
+        await bindings.getByRole('status').textContent(),
+        /W is used for Move forward/
+      );
+      await page.keyboard.press('8');
+      assert.match(
+        await bindings.getByRole('status').textContent(),
+        /reserved for tactics/
+      );
+      await page.keyboard.press('q');
+      await pass('Q').waitFor();
+      assert.match(
+        await bindings.getByRole('status').textContent(),
+        /Saved on this browser/
+      );
+      await page.keyboard.press('Escape');
+      await pause.waitFor();
+      assert.equal(await page.locator(':focus').textContent(), 'Key bindings');
+      await pause.getByRole('button', { name: 'Key bindings' }).click();
+      await pass('Q').waitFor();
+      await bindings.getByRole('button', { name: 'Reset defaults' }).click();
+      await pass('N').waitFor();
+      await bindings.getByRole('button', { name: 'Back to pause' }).click();
+      await pause.getByRole('button', { name: 'Resume' }).click();
+      await page.waitForFunction(() => window.__game.scene.isActive('Match'));
+      await page.keyboard.press('Escape');
+    }
+    await pause.getByRole('button', { name: 'Quit match' }).click();
     await page.waitForFunction(() => window.__game.scene.isActive('Menu'));
     await page.waitForTimeout(100);
     if (!enabled) assert.deepEqual(events, []);

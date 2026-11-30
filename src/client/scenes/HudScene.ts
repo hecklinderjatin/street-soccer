@@ -3,6 +3,7 @@ import type { MatchTactic } from '../systems/ai';
 import { RampageFeedback, type RampageHudState } from '../ui/RampageFeedback';
 import { chaosRules } from '../../shared/chaos';
 import { createMatchBriefing } from '../ui/matchBriefing';
+import { createDesktopPauseMenu } from '../ui/desktopMatchMenu';
 import { currentPostType } from '../challenge';
 import {
   GoalCelebration,
@@ -73,7 +74,8 @@ export class HudScene extends Phaser.Scene {
   private bannerShadow!: Phaser.GameObjects.BitmapText;
   private debugText!: Phaser.GameObjects.BitmapText;
   private showDebug = false;
-  private pauseLayer!: Phaser.GameObjects.Container;
+  private pauseLayer: Phaser.GameObjects.Container | null = null;
+  private desktopPause: ReturnType<typeof createDesktopPauseMenu> | null = null;
   private keyPanel: KeyBindingsPanel | null = null;
   private desktop = false;
   private briefing!: ReturnType<typeof createMatchBriefing>;
@@ -91,6 +93,8 @@ export class HudScene extends Phaser.Scene {
     this.tacticButtons = [];
     this.showDebug = false;
     this.introPending = false;
+    this.pauseLayer = null;
+    this.desktopPause = null;
     this.keyPanel = null;
   }
 
@@ -253,9 +257,19 @@ export class HudScene extends Phaser.Scene {
       drawSound();
     };
     drawSound();
-    this.pauseLayer = this.buildPauseLayer().setVisible(false);
+    const host = this.game.canvas.parentElement!;
+    if (this.desktop) {
+      this.desktopPause = createDesktopPauseMenu(host, {
+        resume: () => this.setOverlay(null),
+        restart: () => this.restartMatch(),
+        quit: () => this.quitMatch(),
+        keys: () => this.openKeyBindings('pause'),
+      });
+    } else {
+      this.pauseLayer = this.buildPauseLayer().setVisible(false);
+    }
     this.briefing = createMatchBriefing(
-      this.game.canvas.parentElement!,
+      host,
       this.hud.config,
       currentPostType(),
       {
@@ -269,9 +283,11 @@ export class HudScene extends Phaser.Scene {
           : {}),
       }
     );
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
-      this.briefing.root.remove()
-    );
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.briefing.root.remove();
+      this.desktopPause?.root.remove();
+      this.keyPanel?.root.remove();
+    });
     this.listenForKeys(toggleSound);
     // First entry stays paused for match details, then how to play;
     // once per page load.
@@ -394,8 +410,9 @@ export class HudScene extends Phaser.Scene {
 
   private overlayOpen() {
     return (
-      this.keyPanel?.layer.visible ||
-      this.pauseLayer.visible ||
+      this.keyPanel?.visible ||
+      this.desktopPause?.root.hidden === false ||
+      this.pauseLayer?.visible ||
       !this.briefing.root.hidden
     );
   }
@@ -441,15 +458,22 @@ export class HudScene extends Phaser.Scene {
     const down = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing)
         return;
-      if (!event.repeat && this.keyPanel?.capture(event.code)) {
+      if (this.keyPanel?.capture(event)) {
         event.preventDefault();
         return;
       }
+      const desktopDialog = this.keyPanel?.visible
+        ? this.keyPanel.root
+        : this.desktopPause?.root;
+      const dialog =
+        desktopDialog && !desktopDialog.hidden
+          ? desktopDialog
+          : this.briefing.root;
       if (
-        !this.briefing.root.hidden &&
+        !dialog.hidden &&
         (event.code === 'Tab' ||
           (event.target instanceof HTMLButtonElement &&
-            this.briefing.root.contains(event.target) &&
+            dialog.contains(event.target) &&
             (event.code === 'Enter' || event.code === 'Space')))
       )
         return;
@@ -482,14 +506,14 @@ export class HudScene extends Phaser.Scene {
       if (event.repeat) return;
       if (action === 'pause') {
         this.setOverlay(
-          this.keyPanel?.layer.visible
+          this.keyPanel?.visible
             ? this.keysReturn
             : this.overlayOpen()
               ? null
               : 'pause'
         );
       } else if (action === 'info') {
-        if (!this.keyPanel?.layer.visible) this.advanceInfo();
+        if (!this.keyPanel?.visible) this.advanceInfo();
       } else if (action === 'mute') {
         toggleSound();
       } else if (!this.overlayOpen()) {
@@ -526,8 +550,10 @@ export class HudScene extends Phaser.Scene {
   // BACK returns there.
   private openKeyBindings(from: 'pause' | 'details') {
     this.keysReturn = from;
-    this.keyPanel ??= new KeyBindingsPanel(this, this.hud.controls, () =>
-      this.setOverlay(this.keysReturn)
+    this.keyPanel ??= new KeyBindingsPanel(
+      this.game.canvas.parentElement!,
+      this.hud.controls,
+      () => this.setOverlay(this.keysReturn)
     );
     this.setOverlay('keys');
   }
@@ -557,8 +583,14 @@ export class HudScene extends Phaser.Scene {
       this.tactic
     );
     this.cameras.main.setVisible(briefingPage === null);
-    this.pauseLayer.setVisible(which === 'pause');
-    this.keyPanel?.setVisible(which === 'keys');
+    this.pauseLayer?.setVisible(which === 'pause');
+    const returningFromKeys = this.keyPanel?.visible === true;
+    this.keyPanel?.show(which === 'keys' ? this.keysReturn : null);
+    this.desktopPause?.show(which === 'pause', returningFromKeys);
+    const desktopMenuOpen =
+      this.desktop && (which === 'pause' || which === 'keys');
+    this.bannerText.setVisible(!desktopMenuOpen);
+    this.bannerShadow.setVisible(!desktopMenuOpen);
     const paused = which !== null;
     this.showTactics(!paused);
     this.tacticNotice.setVisible(!paused);
@@ -572,6 +604,23 @@ export class HudScene extends Phaser.Scene {
     }
   }
 
+  private quitMatch() {
+    this.hud.onMatchQuit();
+    this.scene.stop('Match');
+    this.scene.start(
+      this.registry.get('activeMode') === 'casual' ? 'Casual' : 'Menu'
+    );
+  }
+
+  private restartMatch() {
+    if (this.restartPending) return;
+    this.restartPending = true;
+    this.releaseInputs();
+    this.hud.onMatchQuit();
+    this.scene.stop('Match');
+    this.scene.start('Match', { ...this.hud.config, rematch: true });
+  }
+
   private buildPauseLayer() {
     const cx = VIEW.width / 2;
     const dim = this.add
@@ -581,7 +630,7 @@ export class HudScene extends Phaser.Scene {
     const title = pixelText(
       this,
       cx,
-      this.desktop ? 180 : 220,
+      220,
       'PAUSED',
       2 * PX,
       PAL.yellow
@@ -589,7 +638,7 @@ export class HudScene extends Phaser.Scene {
     const resume = new TextButton(
       this,
       cx,
-      this.desktop ? 290 : 330,
+      330,
       'RESUME',
       () => this.setOverlay(null),
       {
@@ -600,44 +649,21 @@ export class HudScene extends Phaser.Scene {
     const quit = new TextButton(
       this,
       cx,
-      this.desktop ? 560 : 530,
+      530,
       'QUIT',
-      () => {
-        this.hud.onMatchQuit();
-        this.scene.stop('Match');
-        this.scene.start(
-          this.registry.get('activeMode') === 'casual' ? 'Casual' : 'Menu'
-        );
-      },
+      () => this.quitMatch(),
       { width: 320, fill: PAL.red }
     );
     const restart = new TextButton(
       this,
       cx,
-      this.desktop ? 470 : 430,
+      430,
       'RESTART',
-      () => {
-        if (this.restartPending) return;
-        this.restartPending = true;
-        this.releaseInputs();
-        this.hud.onMatchQuit();
-        this.scene.stop('Match');
-        this.scene.start('Match', { ...this.hud.config, rematch: true });
-      },
+      () => this.restartMatch(),
       { width: 320, fill: PAL.orange }
     );
-    const items = [dim, title, resume, restart, quit];
-    if (this.desktop)
-      items.push(
-        new TextButton(
-          this,
-          cx,
-          380,
-          'KEY BINDINGS',
-          () => this.openKeyBindings('pause'),
-          { width: 320, fill: PAL.blue, textSize: PX * 0.75 }
-        )
-      );
-    return this.add.container(0, 0, items).setDepth(10);
+    return this.add
+      .container(0, 0, [dim, title, resume, restart, quit])
+      .setDepth(10);
   }
 }

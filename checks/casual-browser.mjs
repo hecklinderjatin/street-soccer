@@ -268,14 +268,10 @@ try {
     );
     // Quit through the normal pause overlay to check returning to settings.
     await page.keyboard.press('Escape');
-    await page.evaluate(() => {
-      const hud = window.__game.scene.getScene('Hud');
-      const quit = hud.pauseLayer.list.find(
-        (item) => item.x === 640 && item.y === 470
-      );
-      quit.emit('pointerdown');
-      quit.emit('pointerup');
-    });
+    await page
+      .getByRole('dialog', { name: 'Paused' })
+      .getByRole('button', { name: 'Quit match' })
+      .click();
     await page
       .getByRole('button', { name: 'START MATCH', exact: true })
       .waitFor();

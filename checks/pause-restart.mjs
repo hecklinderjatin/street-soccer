@@ -46,57 +46,55 @@ vm.runInNewContext(code, {
   TextButton: Button,
   pixelText: node,
 });
-for (const desktop of [false, true])
-  for (const mode of [
-    'classic',
-    'casual',
-    'comeback',
-    'defend',
-    'survival',
-    'chaos',
-  ]) {
-    const scene = new exports.HudScene();
-    const config = {
-      mode: mode === 'casual' ? 'casual' : 'competitive',
-      dailyMode: mode,
-      durationSec: 120,
-      home: { formation: '2-1-1' },
-      away: { formation: '3-1' },
-    };
-    const calls = [];
-    let buttons;
-    scene.desktop = desktop;
-    scene.hud = { config, onMatchQuit: () => calls.push('abandon') };
-    scene.releaseInputs = () => calls.push('release');
-    scene.scene = {
-      stop: (name) => calls.push(['stop', name]),
-      start: (name, data) => calls.push(['start', name, data]),
-    };
-    scene.add = {
-      rectangle: node,
-      container: (_x, _y, items) => {
-        buttons = items.filter((n) => n instanceof Button);
-        return node();
-      },
-    };
-    scene.buildPauseLayer();
-    const restart = buttons.find((b) => b.label === 'RESTART');
-    assert.ok(restart);
-    const ys = buttons.map((b) => b.y).sort((a, b) => a - b);
-    assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1] >= 90));
-    restart.click();
-    restart.click();
-    assert.equal(calls.filter((n) => n === 'release').length, 1);
-    assert.equal(calls.filter((n) => n === 'abandon').length, 1);
-    const starts = calls.filter((n) => Array.isArray(n) && n[0] === 'start');
-    assert.equal(starts.length, 1);
-    assert.equal(starts[0][1], 'Match');
-    assert.deepEqual(JSON.parse(JSON.stringify(starts[0][2])), {
-      ...config,
-      rematch: true,
-    });
-    assert.equal(config.rematch, undefined);
-  }
+for (const mode of [
+  'classic',
+  'casual',
+  'comeback',
+  'defend',
+  'survival',
+  'chaos',
+]) {
+  const scene = new exports.HudScene();
+  const config = {
+    mode: mode === 'casual' ? 'casual' : 'competitive',
+    dailyMode: mode,
+    durationSec: 120,
+    home: { formation: '2-1-1' },
+    away: { formation: '3-1' },
+  };
+  const calls = [];
+  let buttons;
+  scene.hud = { config, onMatchQuit: () => calls.push('abandon') };
+  scene.releaseInputs = () => calls.push('release');
+  scene.scene = {
+    stop: (name) => calls.push(['stop', name]),
+    start: (name, data) => calls.push(['start', name, data]),
+  };
+  scene.add = {
+    rectangle: node,
+    container: (_x, _y, items) => {
+      buttons = items.filter((n) => n instanceof Button);
+      return node();
+    },
+  };
+  scene.buildPauseLayer();
+  const restart = buttons.find((b) => b.label === 'RESTART');
+  assert.ok(restart);
+  const ys = buttons.map((b) => b.y).sort((a, b) => a - b);
+  assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1] >= 90));
+  restart.click();
+  restart.click();
+  assert.equal(calls.filter((n) => n === 'release').length, 1);
+  assert.equal(calls.filter((n) => n === 'abandon').length, 1);
+  const starts = calls.filter((n) => Array.isArray(n) && n[0] === 'start');
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0][1], 'Match');
+  assert.deepEqual(JSON.parse(JSON.stringify(starts[0][2])), {
+    ...config,
+    rematch: true,
+  });
+  assert.equal(config.rematch, undefined);
+}
 console.log(
-  'Normal pause restart passed: touch/desktop spacing, every match mode, same settings, released input and duplicate-click guard.'
+  'Normal pause restart passed: touch spacing, every match mode, same settings, released input and duplicate-click guard.'
 );

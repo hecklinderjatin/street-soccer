@@ -1,174 +1,151 @@
-import type Phaser from 'phaser';
-import { VIEW } from '../../shared/tuning';
 import type { Controls } from '../systems/Controls';
 import {
   actionForKey,
   DEFAULT_KEYS,
   isBindableKey,
-  KEY_ACTIONS,
   keyCode,
   keyLabel,
   saveKeyBindings,
   type KeyAction,
   type KeyBindings,
 } from '../systems/keyBindings';
-import { PAL, PX } from './palette';
-import { pixelText } from './pixelFont';
-import { TextButton } from './TextButton';
+import { createDesktopMatchDialog } from './desktopMatchMenu';
 
 const LABELS: Record<KeyAction, string> = {
-  forward: 'MOVE FORWARD',
-  left: 'MOVE LEFT',
-  right: 'MOVE RIGHT',
-  backward: 'MOVE BACKWARD',
-  sprint: 'SPRINT',
-  chip: 'CHIP SHOT',
-  shotLeft: 'LEFT CURL SHOT',
-  shotRight: 'RIGHT CURL SHOT',
-  power: 'POWER SHOT / SWITCH',
-  pass: 'PASS / TACKLE',
-  lob: 'AIR PASS',
-  passLeft: 'LEFT CURL PASS',
-  passRight: 'RIGHT CURL PASS',
-  pause: 'PAUSE',
-  info: 'MATCH INFO',
-  mute: 'MUTE',
+  forward: 'Move forward',
+  left: 'Move left',
+  right: 'Move right',
+  backward: 'Move backward',
+  sprint: 'Sprint',
+  chip: 'Chip shot',
+  shotLeft: 'Curl shot left',
+  shotRight: 'Curl shot right',
+  power: 'Power shot / switch',
+  pass: 'Pass / tackle',
+  lob: 'Air pass',
+  passLeft: 'Curl pass left',
+  passRight: 'Curl pass right',
+  pause: 'Pause',
+  info: 'Match info',
+  mute: 'Mute',
 };
-const PROMPT = 'SELECT AN ACTION, THEN PRESS A KEY';
+const GROUPS: Record<string, KeyAction[]> = {
+  Movement: ['forward', 'left', 'right', 'backward', 'sprint'],
+  Shooting: ['chip', 'shotLeft', 'shotRight', 'power'],
+  Passing: ['pass', 'lob', 'passLeft', 'passRight'],
+  Match: ['pause', 'info', 'mute'],
+};
+const PROMPT = 'Select an action, then press a key';
 
 export class KeyBindingsPanel {
-  readonly layer: Phaser.GameObjects.Container;
-  private readonly status: Phaser.GameObjects.BitmapText;
-  private readonly buttons = new Map<KeyAction, TextButton>();
+  readonly root = createDesktopMatchDialog(
+    'Key bindings',
+    'desktop-key-bindings'
+  );
+  private readonly status: HTMLParagraphElement;
+  private readonly back: HTMLButtonElement;
+  private readonly buttons = new Map<KeyAction, HTMLButtonElement>();
   private selected: KeyAction | null = null;
 
   constructor(
-    scene: Phaser.Scene,
+    host: HTMLElement,
     private readonly controls: Controls,
     onBack: () => void
   ) {
-    const cx = VIEW.width / 2;
-    const items: Phaser.GameObjects.GameObject[] = [
-      scene.add
-        .rectangle(0, 0, VIEW.width, VIEW.height, PAL.black, 0.7)
-        .setOrigin(0)
-        .setInteractive(),
-      scene.add.rectangle(cx, 360, 1160, 650, PAL.ink),
-      pixelText(scene, cx, 84, 'KEY BINDINGS', PX, PAL.yellow).setOrigin(0.5),
-    ];
-    this.status = pixelText(
-      scene,
-      cx,
-      125,
-      PROMPT,
-      PX / 2,
-      PAL.white
-    ).setOrigin(0.5);
-    items.push(this.status);
+    this.root.innerHTML = `
+      <div class="desktop-bindings-card">
+        <header>
+          <h1>Key bindings</h1>
+          <p class="desktop-binding-status" role="status"></p>
+        </header>
+        <div class="desktop-binding-groups"></div>
+        <p class="desktop-binding-tactics">
+          <span>Tactics · fixed top row</span>
+          <span><kbd>8</kbd> Defend</span>
+          <span><kbd>9</kbd> Normal</span>
+          <span><kbd>0</kbd> Attack</span>
+        </p>
+        <footer>
+          <button type="button" class="desktop-binding-reset">Reset defaults</button>
+          <button type="button" class="primary desktop-binding-back"></button>
+        </footer>
+      </div>`;
+    this.status = this.root.querySelector<HTMLParagraphElement>(
+      '.desktop-binding-status'
+    )!;
+    this.back = this.root.querySelector<HTMLButtonElement>(
+      '.desktop-binding-back'
+    )!;
+    this.back.onclick = onBack;
+    this.root.querySelector<HTMLButtonElement>(
+      '.desktop-binding-reset'
+    )!.onclick = () => this.apply(DEFAULT_KEYS, 'Defaults restored');
 
-    KEY_ACTIONS.forEach((action, i) => {
-      const x = i < 9 ? 124 : 695;
-      const y = 172 + (i < 9 ? i : i - 9) * 49;
-      items.push(
-        pixelText(scene, x, y, LABELS[action], PX / 2).setOrigin(0, 0.5)
-      );
-      const button = new TextButton(
-        scene,
-        x + 350,
-        y,
-        '',
-        () => {
+    const groups = this.root.querySelector('.desktop-binding-groups')!;
+    for (const [name, actions] of Object.entries(GROUPS)) {
+      const group = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = name;
+      const list = document.createElement('dl');
+      for (const action of actions) {
+        const row = document.createElement('div');
+        const label = document.createElement('dt');
+        label.textContent = LABELS[action];
+        const value = document.createElement('dd');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.onclick = () => {
           this.selected = this.selected === action ? null : action;
-          this.status.setText(
-            this.selected ? `PRESS A KEY FOR ${LABELS[action]}` : PROMPT
+          this.refresh(
+            this.selected ? `Press a key for ${LABELS[action]}` : PROMPT
           );
-          this.refresh();
-        },
-        { width: 164, height: 40, textSize: PX / 2, fill: PAL.blue }
-      );
-      this.buttons.set(action, button);
-      items.push(button);
-    });
-    items.push(
-      pixelText(scene, 695, 494, 'TACTICS - TOP NUMBER ROW', 2, PAL.yellow),
-      pixelText(scene, 695, 518, '8  DEFEND: DROP THE TEAM BACK', 2, PAL.white),
-      pixelText(
-        scene,
-        695,
-        542,
-        '9  NORMAL: DEFAULT POSITIONING',
-        2,
-        PAL.white
-      ),
-      pixelText(
-        scene,
-        695,
-        566,
-        '0  ATTACK: BACK LINE TO HALFWAY',
-        2,
-        PAL.white
-      ),
-      pixelText(
-        scene,
-        695,
-        590,
-        'FIXED SHORTCUTS; NOT THE NUMPAD',
-        2,
-        PAL.lightGray
-      )
-    );
-    items.push(
-      new TextButton(
-        scene,
-        cx - 180,
-        635,
-        'RESET DEFAULTS',
-        () => {
-          this.apply(DEFAULT_KEYS, 'DEFAULTS RESTORED');
-        },
-        { width: 340, height: 56, textSize: PX * 0.75, fill: PAL.orange }
-      ),
-      new TextButton(scene, cx + 175, 635, 'BACK', onBack, {
-        width: 220,
-        height: 56,
-        textSize: PX * 0.75,
-        fill: PAL.darkGray,
-      })
-    );
-    this.layer = scene.add
-      .container(0, 0, items)
-      .setDepth(10)
-      .setVisible(false);
-    this.refresh();
+        };
+        this.buttons.set(action, button);
+        value.append(button);
+        row.append(label, value);
+        list.append(row);
+      }
+      group.append(heading, list);
+      groups.append(group);
+    }
+    host.append(this.root);
   }
 
-  setVisible(visible: boolean) {
+  get visible() {
+    return !this.root.hidden;
+  }
+
+  show(from: 'pause' | 'details' | null) {
+    this.root.hidden = from === null;
     this.selected = null;
-    this.status.setText(PROMPT);
+    if (!from) return;
+    this.back.textContent =
+      from === 'pause' ? 'Back to pause' : 'Back to match details';
     this.refresh();
-    this.layer.setVisible(visible);
+    this.buttons.get('forward')?.focus({ preventScroll: true });
   }
 
-  capture(code: string) {
+  capture(event: KeyboardEvent) {
     const action = this.selected;
-    if (!this.layer.visible || !action) return false;
-    const key = keyCode(code);
+    if (!this.visible || !action) return false;
+    if (event.repeat) return true;
+    const key = keyCode(event.code);
     if (['Digit8', 'Digit9', 'Digit0'].includes(key)) {
-      this.status.setText('TOP ROW 8 / 9 / 0 ARE RESERVED FOR TACTICS');
+      this.status.textContent = 'Top-row 8, 9 and 0 are reserved for tactics';
       return true;
     }
     if (!isBindableKey(key)) {
-      this.status.setText('CHOOSE A LETTER, NUMBER, ARROW OR GAME KEY');
+      this.status.textContent = 'Choose a letter, number, arrow or game key';
       return true;
     }
     const conflict = actionForKey(this.controls.keyBindings, key);
     if (conflict && conflict !== action) {
-      this.status.setText(`${keyLabel(key)} IS USED FOR ${LABELS[conflict]}`);
+      this.status.textContent = `${keyLabel(key)} is used for ${LABELS[conflict]}`;
       return true;
     }
     this.apply(
       { ...this.controls.keyBindings, [action]: key },
-      'SAVED ON THIS BROWSER'
+      'Saved on this browser'
     );
     return true;
   }
@@ -177,19 +154,22 @@ export class KeyBindingsPanel {
     this.selected = null;
     this.controls.setKeyBindings(bindings);
     const saved = saveKeyBindings(bindings);
-    this.status.setText(
-      saved ? message : 'APPLIED FOR THIS MATCH. BROWSER COULD NOT SAVE.'
+    this.refresh(
+      saved ? message : 'Applied for this match. Browser could not save.'
     );
-    this.refresh();
   }
 
-  private refresh() {
+  private refresh(message = PROMPT) {
+    this.status.textContent = message;
+    this.status.toggleAttribute('data-capturing', this.selected !== null);
     for (const [action, button] of this.buttons) {
       const selected = this.selected === action;
-      button.setLabel(
-        selected ? 'PRESS KEY' : keyLabel(this.controls.keyBindings[action])
-      );
-      button.setFill(selected ? PAL.orange : PAL.blue);
+      const label = selected
+        ? 'Press key'
+        : keyLabel(this.controls.keyBindings[action]);
+      button.textContent = label;
+      button.setAttribute('aria-label', `${LABELS[action]} · ${label}`);
+      button.setAttribute('aria-pressed', String(selected));
     }
   }
 }
