@@ -237,6 +237,64 @@ assert.deepEqual(
   [5, 15, 5]
 );
 
+// More than ten matches in a day still rank. Exercise the real persistence
+// and points path against several opponents while retaining the five-each cap.
+const unlimitedPost = 't3_uncapped';
+const unlimitedConfig = { ...config, endsAt: config.endsAt + 86_400_000 };
+async function countedWinAgainst(opponent) {
+  now += 1000;
+  assert.equal(
+    (await core.findMatch(unlimitedPost, 'runner', unlimitedConfig, now)).state,
+    'waiting'
+  );
+  const paired = await core.findMatch(
+    unlimitedPost,
+    opponent,
+    unlimitedConfig,
+    now
+  );
+  assert.equal(paired.state, 'match');
+  const matchId = paired.match.id;
+  const action = (who, type) =>
+    core.playMatch(unlimitedPost, who, matchId, { type }, unlimitedConfig, now);
+  await action('runner', 'ready');
+  await action(opponent, 'ready');
+  await action(opponent, 'leave');
+  return (await action('runner', 'poll')).counted;
+}
+for (let n = 1; n <= 11; n++)
+  assert.equal(
+    await countedWinAgainst(`rival${Math.floor((n - 1) / 5)}`),
+    true,
+    `match ${n} counts with at most five against each opponent`
+  );
+let unlimited = (await core.tournamentLeaders(unlimitedPost, 'runner')).me;
+assert.deepEqual(
+  [unlimited.played, unlimited.wins, unlimited.points],
+  [11, 11, 33]
+);
+assert.equal(
+  await countedWinAgainst('rival0'),
+  false,
+  'a sixth match against one opponent still does not count'
+);
+assert.equal(
+  await countedWinAgainst('rival2'),
+  true,
+  'another opponent remains eligible after that cap'
+);
+unlimited = (await core.tournamentLeaders(unlimitedPost, 'runner')).me;
+assert.deepEqual(
+  [unlimited.played, unlimited.wins, unlimited.points],
+  [12, 12, 36]
+);
+now += 86_400_000;
+assert.equal(
+  await countedWinAgainst('rival0'),
+  true,
+  'per-opponent eligibility resets on the next UTC day'
+);
+
 // ---- Time limits and disconnects -----------------------------------------
 // Neither presses Ready: cancelled.
 now += 60_000;
@@ -510,5 +568,5 @@ assert.equal(state.comments[0].id, post);
 assert.match(state.comments[0].text, /Tournament over!.*u\/alice/);
 
 console.log(
-  'Tournament passed: dive timing, pairing, a full match, turn checks, points, daily and per-opponent limits, timeouts, disconnect wins, races, friendlies, input checks, routes, erasure, deadline and winner'
+  'Tournament passed: dive timing, pairing, a full match, turn checks, points, uncapped daily totals, five-per-opponent cap and next-day reset, timeouts, disconnect wins, races, friendlies, input checks, routes, erasure, deadline and winner'
 );

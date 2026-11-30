@@ -487,11 +487,11 @@ export function rankTournament(
   };
 }
 
-// Who a finished match counts for: only a day's first matches, and at most
-// matchesPerOpponent of them against the same player.
+// Only the daily per-opponent count limits ranking; the total is uncapped.
+// Keep `played` for existing stored logs and aggregate bookkeeping.
 export type DayLog = { played: number; vs: Record<string, number> };
 export const countsFor = (log: DayLog, opponent: string) =>
-  log.played < T.dailyMatches && (log.vs[opponent] ?? 0) < T.matchesPerOpponent;
+  (log.vs[opponent] ?? 0) < T.matchesPerOpponent;
 
 // A friendly's invite code: letters and digits that can't be mistaken for
 // each other.

@@ -1249,8 +1249,7 @@ export const TOURNAMENT = {
   presenceSec: 15, // a player without a recent heartbeat drops out of the count
   seenEverySec: 3, // how often a check is stored
   queueStaleSec: 6, // a waiting player silent this long has left the queue
-  dailyMatches: 10, // ranked matches a day that count ...
-  matchesPerOpponent: 5, // ... at most this many of them against the same player (user request, 2026-11-30)
+  matchesPerOpponent: 5, // counted matches against each player per UTC day; no overall daily cap
   winPoints: 3, // leaderboard points for a win ...
   lossPoints: 1, // ... for a finished loss (leaving the match scores none)
   friendlyCodeSec: 600, // a friendly match's invite code lasts this long

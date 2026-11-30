@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**No overall daily tournament cap (2026-12-01).** Remove the 10-counted-matches-per-day limit. Only the first five ranked matches against each opponent per UTC day count; matches against other opponents remain eligible without an overall limit. Existing per-opponent logs and daily reset remain compatible. Update lobby/results copy to describe the rule. Tournament integration checks verify 11 counted matches across several opponents, exclusion of a sixth match against one player, continued counting against another, and the next-day reset. Types, targeted lint, build, upload-entry guard and diff checks pass. No deployment.
+
 **Ended tournament entry (2026-12-01).** Remove Play Tournament on ended posts, including when a feed card remains open through its deadline or resumes from the background. Keep Friendly, Custom game and the leaderboard. The category/time-left change to Ended at expiry too. Local Chrome verifies an initially ended card has no ranked button, an active card has it, and a simulated resume past the deadline removes it and marks the card Ended. Updated portrait/wide previews saved; portrait inspected. Types, targeted lint, build, upload-entry guard and diff checks pass. No deployment.
 
 **Free Kick Bullseye name (2026-12-01).** Rename the Free Kick Target mode to Bullseye in Custom game choices, creator forms, feed title/play button, details/help, progress/practice labels, results mode heading and new-post fallback. Keep the stored `target` mode ID and existing leaderboard/config keys for compatibility. The match/Chaos/Daily Target mode keeps its name. Types, targeted lint, creator-form/post-fallback checks, production build, upload-entry guard and diff checks pass. No deployment.
@@ -949,6 +951,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Tournament counting (2026-12-01):** remove the aggregate daily cap entirely and retain five counted matches per opponent per UTC day. Keep aggregate `played` in stored daily logs for compatibility; it no longer determines eligibility.
+
 - **Ended post action (2026-12-01):** hide ranked tournament entry after its end time on both initial render and live expiry; keep the non-ranked actions available.
 
 - **Bullseye display name (2026-12-01):** rename only the Free Kick mode's player-facing name; keep `target` IDs, saved configurations, records and match/Daily Target intact.
@@ -1553,6 +1557,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Confirm the uncapped tournament count with more than ten games across multiple opponents on the next live playtest.
+
 - Check the ended feed card on Reddit, including leaving it open across the deadline.
 
 - Confirm the Bullseye name on existing Free Kick Target posts and Custom game selections in the next live playtest.
@@ -2111,6 +2117,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-12-01 — Remove the overall daily tournament cap:** ranking eligibility now checks only each opponent's five-match daily allowance, with updated player-facing rules. Integration coverage past ten daily matches, the sixth same-opponent match and next-day reset passes, as do types, targeted lint, build, upload-entry guard and diff checks. No deployment.
 
 - **2026-12-01 — Remove Play Tournament after expiry:** omit it from ended cards and remove it at the deadline on already-open cards; refresh ended labels at the same time. Chrome initial/active/resumed-expiry checks, types, targeted lint, build, upload-entry guard and diff checks pass. Updated preview generated; no deployment.
 

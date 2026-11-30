@@ -145,7 +145,7 @@ export function startTournament() {
     const status = note(
       panel,
       message ||
-        `Your first ${T.dailyMatches} matches a day count, up to ${T.matchesPerOpponent} against the same player.`
+        `Your first ${T.matchesPerOpponent} matches against each player count each day. No overall daily match limit.`
     );
     if (!config) return;
     actions(
@@ -412,7 +412,7 @@ export function startTournament() {
           v.friendly
             ? 'Friendly · not ranked'
             : counted === false
-              ? 'Not counted today'
+              ? 'Not counted'
               : counted
                 ? `+${points} ${points === 1 ? 'point' : 'points'}`
                 : ''
@@ -421,7 +421,7 @@ export function startTournament() {
       if (!v.friendly && counted === false)
         note(
           panel,
-          `Only your first ${T.dailyMatches} matches a day count, up to ${T.matchesPerOpponent} against the same player.`
+          `Up to ${T.matchesPerOpponent} matches against each player count per day. There is no overall daily match limit.`
         );
     }
     if (!v.friendly) addBoard(panel, 5);
