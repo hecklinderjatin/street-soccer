@@ -11,11 +11,8 @@ import { FreeKickRecords } from './records';
 import { freeKickResults } from './results';
 import { pixelLabel } from '../ui/pixelLabel';
 import { practiceLevel } from './mode';
-import {
-  buildFreeKickOverlay,
-  pauseLayout,
-  type FreeKickOverlay,
-} from './overlay';
+import { createFreeKickInfo, type FreeKickOverlay } from './overlay';
+import { createMatchPauseMenu } from '../ui/desktopMatchMenu';
 import {
   freeKickControls,
   freeKickGesture,
@@ -229,7 +226,6 @@ export class FreeKickScene extends Phaser.Scene {
   private runStartedAt = 0;
   private introPending = false;
   private resultScreen: ReturnType<typeof freeKickResults> | null = null;
-  private quitButton: HTMLAnchorElement | null = null;
   private score = 0;
   private goals = 0;
   private lives: number = FK.lives;
@@ -306,7 +302,8 @@ export class FreeKickScene extends Phaser.Scene {
   private setupButton!: TextButton;
   private practicePanel: HTMLElement | null = null;
   private overlay: FreeKickOverlay = null;
-  private overlayLayer: Phaser.GameObjects.Container | null = null;
+  private infoMenu: ReturnType<typeof createFreeKickInfo> | null = null;
+  private pauseMenu: ReturnType<typeof createMatchPauseMenu> | null = null;
   private lifeIcons: Phaser.GameObjects.Image[] = [];
 
   constructor() {
@@ -346,7 +343,34 @@ export class FreeKickScene extends Phaser.Scene {
     this.lives = this.maxLives;
     if (!this.ranked || this.tour) this.measure = () => {};
     this.overlay = null;
-    this.overlayLayer = null;
+    this.infoMenu = null;
+    this.pauseMenu = null;
+    if (!this.playground && !this.tour) {
+      const host = this.game.canvas.parentElement!;
+      this.infoMenu = createFreeKickInfo(host, {
+        start: () => this.setOverlay(null, true),
+        guide: () => this.setOverlay('help'),
+        back: () => this.setOverlay('details'),
+        play: () => this.setOverlay(null),
+      });
+      this.pauseMenu = createMatchPauseMenu(
+        host,
+        {
+          resume: () => this.setOverlay(null),
+          restart: () => this.restart(),
+          quit: (event) => this.quit(event),
+          ...(this.practice
+            ? {
+                newSpot: () => {
+                  this.setOverlay(null);
+                  this.nextPractice();
+                },
+              }
+            : {}),
+        },
+        { className: 'free-kick-pause', quitHref: 'splash.html' }
+      );
+    }
     createPixelFont(this);
     this.buildHud();
     this.layout();
@@ -366,21 +390,39 @@ export class FreeKickScene extends Phaser.Scene {
     const visible = () => {
       if (this.overlay === null && this.phase !== 'over') this.music?.resume();
     };
+    const openInfo = (event: KeyboardEvent) => {
+      if (
+        event.code !== 'Tab' ||
+        event.defaultPrevented ||
+        event.repeat ||
+        !this.infoMenu ||
+        !this.stage ||
+        this.overlay ||
+        this.practicePanel ||
+        this.resultScreen
+      )
+        return;
+      event.preventDefault();
+      this.setOverlay('details');
+    };
+    document.addEventListener('keydown', openInfo);
     this.game.events.on(Phaser.Core.Events.HIDDEN, hidden);
     this.game.events.on(Phaser.Core.Events.VISIBLE, visible);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      document.removeEventListener('keydown', openInfo);
       this.game.events.off(Phaser.Core.Events.HIDDEN, hidden);
       this.game.events.off(Phaser.Core.Events.VISIBLE, visible);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
       this.music?.destroy();
       this.music = null;
       this.resultScreen?.destroy();
-      this.quitButton?.remove();
+      this.infoMenu?.root.remove();
+      this.pauseMenu?.root.remove();
       this.practicePanel?.remove();
       if (this.playground) this.playground.changed = null;
     });
 
-    this.input.keyboard?.addCapture(['ESC', 'TAB']);
+    this.input.keyboard?.addCapture('ESC');
     this.input.keyboard?.on('keydown-ESC', (event: KeyboardEvent) => {
       if (event.repeat || this.playground || this.tour || this.resultScreen)
         return;
@@ -392,13 +434,6 @@ export class FreeKickScene extends Phaser.Scene {
       // As the match: Escape closes any panel, else pauses.
       this.setOverlay(this.overlay ? null : 'pause');
     });
-    this.input.keyboard?.on('keydown-TAB', (event: KeyboardEvent) => {
-      if (event.repeat || this.playground || this.tour || this.resultScreen)
-        return;
-      event.preventDefault();
-      this.advanceInfo();
-    });
-
     // The art usually started downloading before this code arrived
     // (earlyAssets.ts); the loader then reads those copies.
     const assets = freeKickAssets(startingConfig());
@@ -1221,7 +1256,7 @@ export class FreeKickScene extends Phaser.Scene {
     if (this.resultScreen) {
       this.resultScreen.destroy();
       this.resultScreen = null;
-      this.input.keyboard?.addCapture(['ESC', 'TAB']);
+      this.input.keyboard?.addCapture('ESC');
     }
     this.records = new FreeKickRecords();
     this.shots = this.shotKmh = this.fastestGoalKmh = 0;
@@ -1653,10 +1688,16 @@ export class FreeKickScene extends Phaser.Scene {
   private drawControls() {
     const g = this.controls.clear();
     this.aimGuide.clear();
-    const show = this.phase === 'aim' && !this.editing;
+    const playing = this.overlay === null;
+    const show = playing && this.phase === 'aim' && !this.editing;
+    this.pauseButton.setVisible(playing && !this.playground && !this.tour);
+    this.infoButton.setVisible(playing && !this.playground && !this.tour);
+    this.soundButton.setVisible(playing && !this.playground);
     const swiping = this.gesture?.mode === 'swipe';
     // (A tournament replay has no side to change.)
-    this.sideButton.setVisible(!this.editing && (!this.tour || show));
+    this.sideButton.setVisible(
+      playing && !this.editing && (!this.tour || show)
+    );
     const practiceUi =
       this.practice &&
       !this.playground &&
@@ -1672,6 +1713,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.swipeLabel.setVisible(show);
     this.launchLabel.setVisible(false);
     this.hintText.setVisible(show && !swiping);
+    if (!playing) return;
     if (this.tour && this.phase === 'wait') {
       this.swipeLabel
         .setVisible(true)
@@ -1942,7 +1984,6 @@ export class FreeKickScene extends Phaser.Scene {
     });
     if (this.stage) this.frameCamera();
     if (this.phase === 'over' && !this.resultScreen) this.showCard();
-    if (this.overlay !== null) this.renderOverlay();
   }
 
   // The match's flow (HudScene.setOverlay): closing the first-entry
@@ -1967,52 +2008,73 @@ export class FreeKickScene extends Phaser.Scene {
       }
       this.introPending = false;
     }
+    const previous = this.overlay;
     this.overlay = which;
     // Releasing a held control while opening/closing a panel cannot shoot.
     this.resetGesture();
     this.drawControls();
-    this.overlayLayer?.destroy(true);
-    this.quitButton?.remove();
-    this.quitButton = null;
-    this.overlayLayer = null;
+    this.pauseMenu?.show(which === 'pause', false);
+    if ((which === 'details' || which === 'help') && this.infoMenu) {
+      const menu = this.infoMenu;
+      menu.show(which, {
+        challenge: this.challenge ?? freeKickChallenge(),
+        level: this.setup.level.level,
+        metres: Math.round(this.setup.distance / FK.pxPerMetre),
+        lives: this.lives,
+        practice: this.practice,
+        saving: this.saving,
+        intro: this.introPending,
+        target: Boolean(this.setup.aim),
+        penalty: Boolean(this.setup.penalty),
+        hasWall: this.setup.wall.men.length > 0 || this.setup.wall.lyer,
+      });
+      if (which === 'details' && previous !== 'help') {
+        menu.setArtwork('');
+        this.captureInfoCourt(menu);
+      }
+    } else this.infoMenu?.hide();
     if (which !== null) {
       this.tweens.pauseAll();
       this.music?.pause();
-      this.renderOverlay();
     } else {
       this.tweens.resumeAll();
       if (!document.hidden) this.music?.resume();
     }
   }
 
-  private renderOverlay() {
-    this.overlayLayer?.destroy(true);
-    this.quitButton?.remove();
-    this.quitButton = null;
-    if (this.overlay === null) {
-      this.overlayLayer = null;
-      return;
-    }
-    this.overlayLayer = buildFreeKickOverlay(this, {
-      mode: this.overlay,
-      level: this.setup.level.level,
-      metres: Math.round(this.setup.distance / FK.pxPerMetre),
-      lives: this.lives,
-      practice: this.practice,
-      ...(this.challenge ? { challenge: this.challenge } : {}),
-      newSpot: () => {
-        this.setOverlay(null);
-        this.nextPractice();
+  // The header uses the current court, including the ring, goal and kits.
+  private captureInfoCourt(menu: ReturnType<typeof createFreeKickInfo>) {
+    const { width: viewWidth, height: viewHeight } = this.game.canvas;
+    this.cam.project(GOAL_X, GOAL_Y, BAR_Z / 2, at);
+    const width = Math.min(viewWidth, Math.round(viewHeight * 0.65));
+    const height = Math.round(width * 0.34);
+    if (width < 1 || height < 1) return;
+    const x = Phaser.Math.Clamp(
+      Math.round(at.x - width / 2),
+      0,
+      viewWidth - width
+    );
+    const y = Phaser.Math.Clamp(
+      Math.round(at.y - height * 0.36),
+      0,
+      viewHeight - height
+    );
+    this.game.renderer.snapshotArea(
+      x,
+      y,
+      width,
+      height,
+      (image) => {
+        if (
+          image instanceof HTMLImageElement &&
+          menu.root.isConnected &&
+          this.overlay !== null
+        )
+          menu.setArtwork(image.src);
       },
-      intro: this.introPending,
-      restart: () => this.restart(),
-      resume: () => this.setOverlay(null),
-      start: () => this.setOverlay(null, true),
-      next: () => this.setOverlay('help'),
-      previous: () => this.setOverlay('details'),
-      close: () => this.setOverlay(null),
-    }).setDepth(HUD + 20);
-    if (this.overlay === 'pause') this.renderQuit();
+      'image/webp',
+      0.86
+    );
   }
 
   // ---- Practice: move on, and the in-game setup panel --------------------
@@ -2113,39 +2175,17 @@ export class FreeKickScene extends Phaser.Scene {
     this.drawControls();
   }
 
-  // i (or Tab): page 1 -> page 2 -> play, as the match's advanceInfo.
-  private advanceInfo() {
-    if (this.overlay === 'details') this.setOverlay('help');
-    else if (this.overlay === 'help') this.setOverlay(null);
-    else this.setOverlay('details');
-  }
-
-  private renderQuit() {
-    const host = document.getElementById('freekick');
-    if (!host) return;
-    const quit = document.createElement('a');
-    quit.href = 'splash.html';
-    quit.className = 'fk-pause-quit';
-    pixelLabel(quit, 'QUIT');
-    // Under RESUME (and NEW SPOT), the size of the canvas buttons.
-    const { quitY } = pauseLayout(this.scale.height, this.practice);
-    quit.style.top = `${(quitY / this.scale.height) * 100}%`;
-    quit.style.width = `${(360 / this.scale.width) * 100}%`;
-    quit.style.height = `${(80 / this.scale.height) * 100}%`;
-    quit.addEventListener('click', (event) => {
-      this.resetGesture();
-      this.music?.stop();
-      if (this.phase !== 'over') {
-        this.measure('quit');
-        this.finishJourney(true);
-      }
-      if (context?.postId) {
-        event.preventDefault();
-        exitExpandedMode(event);
-      }
-    });
-    host.append(quit);
-    this.quitButton = quit;
+  private quit(event: MouseEvent) {
+    this.resetGesture();
+    this.music?.stop();
+    if (this.phase !== 'over') {
+      this.measure('quit');
+      this.finishJourney(true);
+    }
+    if (context?.postId) {
+      event.preventDefault();
+      exitExpandedMode(event);
+    }
   }
 
   private updateHud() {
@@ -2263,7 +2303,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.hintText.setText('');
     const stats = this.currentStats();
     // Results use native controls and may open a modal dialog.
-    this.input.keyboard?.removeCapture(['ESC', 'TAB']);
+    this.input.keyboard?.removeCapture('ESC');
     this.resultScreen = freeKickResults(
       stats,
       this.records,

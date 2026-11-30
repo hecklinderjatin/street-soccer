@@ -37,6 +37,7 @@ vm.runInNewContext(
     BALL: { radius: 10 },
     FK: { pxPerMetre: 30, fadeSec: 0.4, greatSaveXgot: 0.5 },
     PAL: { yellow: 1, blue: 2, orange: 3 },
+    freeKickChallenge: () => ({ mode: 'challenge' }),
     levelFor: (goals) => ({ level: 1 + Math.floor(goals / 2) }),
     scoreGoal: () => ({ points: 100, tags: [] }),
     shotXgot: () => 0,
@@ -49,13 +50,6 @@ vm.runInNewContext(
       },
     },
     newProjected: () => ({}),
-    buildFreeKickOverlay: (_scene, options) => ({
-      options,
-      destroy() {},
-      setDepth() {
-        return this;
-      },
-    }),
   },
   { filename: path }
 );
@@ -69,14 +63,22 @@ Object.assign(scene, {
   phase: 'flight',
   stage: {},
   overlay: null,
-  overlayLayer: null,
+  input: {},
+  captureInfoCourt() {},
+  infoMenu: {
+    show(_page, options) {
+      this.options = options;
+    },
+    hide() {},
+    setArtwork() {},
+  },
 
   clock: 10,
   phaseAt: 9.5,
   acc: 0.01,
   play: null,
   lives: 2,
-  setup: { level: { level: 3 }, distance: 600 },
+  setup: { level: { level: 3 }, distance: 600, wall: { men: [], lyer: false } },
   gesture: { id: 1, mode: 'swipe' },
   swipe: [{ x: 400, y: 1000 }],
   swipeTrailUntil: 20,
@@ -126,15 +128,15 @@ assert.equal(shots, 0, 'opening a panel cancels a pending shooting release');
 // RESUME closes (no detour back to pause).
 scene.setOverlay('details');
 assert.equal(scene.overlay, 'details');
-assert.ok(!scene.overlayLayer.options.intro, 'mid-run page 1 offers RESUME');
-scene.overlayLayer.options.next();
+assert.ok(!scene.infoMenu.options.intro, 'mid-run page 1 offers RESUME');
+scene.setOverlay('help');
 assert.equal(scene.overlay, 'help');
 scene.update(5000, 1000);
 assert.equal(scene.clock, 10, 'help remains paused');
 assert.equal(musicResumes, 0, 'switching pages does not resume music');
-scene.overlayLayer.options.previous();
+scene.setOverlay('details');
 assert.equal(scene.overlay, 'details');
-scene.overlayLayer.options.start();
+scene.setOverlay(null, true);
 assert.equal(scene.overlay, null);
 assert.equal(tweensPaused, false);
 assert.equal(musicResumes, 1);
@@ -145,12 +147,11 @@ assert.equal(worldUpdates, 1);
 
 scene.setOverlay('help');
 const before = scene.clock;
-scene.renderOverlay(); // resize rebuild must retain the open panel
 assert.equal(scene.overlay, 'help');
 scene.update(8000, 1000);
 assert.equal(scene.clock, before);
 document.hidden = true;
-scene.overlayLayer.options.close();
+scene.setOverlay(null);
 assert.equal(scene.overlay, null);
 assert.equal(
   musicResumes,
@@ -163,7 +164,7 @@ scene.phase = 'loading';
 scene.setOverlay('pause');
 assert.equal(scene.overlay, null, 'panels cannot open before assets are ready');
 console.log(
-  'Free Kick panels passed: pause/help clocks, held input, return flow, resume, resize and hidden audio'
+  'Free Kick panels passed: pause/help clocks, held input, return flow, resume and hidden audio'
 );
 
 // Practice keeps misses retryable and cannot write the normal best score.
@@ -224,7 +225,11 @@ scene.practice = false;
 scene.onOutcome({ outcome: 'wide' });
 assert.equal(scene.lives, 2, 'a non-practice miss still spends a life');
 scene.gameOver();
-assert.equal(savedBests, 0, 'Challenge does not write legacy Play device bests');
+assert.equal(
+  savedBests,
+  0,
+  'Challenge does not write legacy Play device bests'
+);
 console.log(
   'Practice passed: unlimited attempts, same-spot retry, no level-up announcement, no legacy device-best writes'
 );
@@ -245,14 +250,14 @@ assert.equal(
   'help',
   'closing the intro briefing from page 1 shows how to play first'
 );
-scene.overlayLayer.options.close();
+scene.setOverlay(null);
 assert.equal(scene.overlay, null);
 assert.equal(scene.introPending, false);
 // Page 1's START GAME skips how to play, as the match.
 scene.introPending = true;
 scene.setOverlay('details');
-assert.equal(scene.overlayLayer.options.intro, true);
-scene.overlayLayer.options.start();
+assert.equal(scene.infoMenu.options.intro, true);
+scene.setOverlay(null, true);
 assert.equal(scene.overlay, null);
 assert.equal(scene.introPending, false);
 assert.equal(

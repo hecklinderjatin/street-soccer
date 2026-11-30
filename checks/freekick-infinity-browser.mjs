@@ -11,6 +11,7 @@ await writeFile(
   sdk,
   `export const context={postId:'t3_fk',username:'tester',postData:{matchType:'freekick',freeKick:{mode:'infinity',kicker:'pink',wall:'blue',lives:2}}};
 export const canRunAsUser=async()=>true;
+export const navigateTo=()=>{};
 export const requestExpandedMode=()=>{};
 export const exitExpandedMode=event=>{if(!event.isTrusted||event.type!=='click')throw Error('Quit requires native click');window.__exited=true;};
 export const showForm=async form=>{(window.__forms??=[]).push(form);return {action:window.__cancel?'CANCELED':'SUBMITTED',values:{comment:'Great run',includeStats:true}};};
@@ -61,9 +62,9 @@ try {
       top: [{ rank: 1, username: 'alice', value: 1000 }],
       me: { rank: 2, username: 'tester', value: 750 },
     },
-    speed: {
-      top: [{ rank: 1, username: 'bob', value: 125 }],
-      me: { rank: 2, username: 'tester', value: 120 },
+    goals: {
+      top: [{ rank: 1, username: 'bob', value: 7 }],
+      me: { rank: 2, username: 'tester', value: 2 },
     },
   };
   await page.route('**/api/**', (route) => {
@@ -102,37 +103,19 @@ try {
       null,
       { timeout: 60000 }
     );
-  const press = async (label) => {
-    const point = await page.evaluate((label) => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick');
-      const button = s.overlayLayer?.list.find((b) => b.label?.text === label);
-      if (!button) throw Error('Missing button ' + label);
-      const b = button,
-        r = g.canvas.getBoundingClientRect();
-      return {
-        x: r.x + (b.x * r.width) / g.scale.width,
-        y: r.y + (b.y * r.height) / g.scale.height,
-      };
-    }, label);
-    await page.mouse.click(point.x, point.y, { delay: 70 });
-    await page.waitForTimeout(80);
-  };
+  const press = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
 
   await page.goto(base + '/freekick-infinity.html?debug');
   await ready();
-  const details = await page.evaluate(() =>
-    window.__game.scene
-      .getScene('FreeKick')
-      .overlayLayer.list.filter((n) => typeof n.text === 'string')
-      .map((n) => n.text)
-      .join(' ')
-  );
-  assert.match(details, /INFINITY/);
+  const details = await page
+    .getByRole('dialog', { name: 'Match details' })
+    .innerText();
+  assert.match(details, /infinity/i);
   assert.doesNotMatch(details, /0 GOALS/);
   assert.equal(events.filter((e) => e.path.endsWith('/start')).length, 0);
-  await press('NEXT');
-  await press('PLAY');
+  await press('How to play');
+  await press('Play');
   await page.waitForTimeout(100);
   const journey = events.find((e) => e.path.endsWith('/start')).body;
   assert.equal(journey.mode, 'freekick-infinity');
@@ -165,7 +148,7 @@ try {
   await page.evaluate(() =>
     window.__game.scene.getScene('FreeKick').setOverlay('pause')
   );
-  await press('RESTART');
+  await press('Restart');
   await ready();
   assert.equal(
     await page.evaluate(
@@ -173,7 +156,7 @@ try {
     ),
     2
   );
-  await press('START GAME');
+  await press('Start game');
   await page.evaluate(async () => {
     const s = window.__game.scene.getScene('FreeKick');
     s.records.start();
@@ -200,9 +183,7 @@ try {
   await page
     .getByRole('button', { name: 'HIGHEST SCORE', exact: true })
     .waitFor();
-  await page
-    .getByRole('button', { name: 'FASTEST GOALS', exact: true })
-    .waitFor();
+  await page.getByRole('button', { name: 'MOST GOALS', exact: true }).waitFor();
   const end = events.filter((e) => e.path.endsWith('/end')).at(-1).body;
   assert.equal(end.mode, 'freekick-infinity');
   assert.equal(end.outcome, 'completed');
@@ -213,11 +194,11 @@ try {
     await page.evaluate(() => window.__game.scene.getScene('FreeKick').goals),
     0
   );
-  await press('START GAME');
+  await press('Start game');
   await page.evaluate(() =>
     window.__game.scene.getScene('FreeKick').setOverlay('pause')
   );
-  await page.locator('.fk-pause-quit').click();
+  await page.getByRole('link', { name: 'Quit match' }).click();
   assert.equal(await page.evaluate(() => window.__exited), true);
   assert.deepEqual(errors, []);
   console.log(

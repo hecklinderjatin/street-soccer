@@ -8,6 +8,10 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+Free Kick uses a compact, neon-yellow Match Details card with the current court, mode rules, and key stats. How to Play adapts its diagrams and tips to the kick. The pause menu uses the normal match layout, with New spot available in Practice.
+
+Chromium verified the court capture, both Target info pages, touch scrolling, keyboard focus, pause and restart in portrait and landscape. Challenge and Practice restart, Infinity replay and native Quit, and Free Kick Journeys also passed. The full Free Kick rules suite still fails its existing level-one power-band assertion.
+
 Mobile matches have a compact Oxanium scoreboard and clock, one-tap Attack, Normal and Defend controls, and a plain i button for the touch controls guide. The kickoff hint sits above Pass, and the two action buttons keep the swipe arrows and charge feedback. The mobile pause menu hides the touch controls and offers Resume, Restart and Quit match.
 
 Chromium verified player kickoff, all three visible tactics, the controls guide, simultaneous joystick and shot input, and pause, resume, restart and quit in 844×390 and 390×844 touch views. Types, lint, gameplay logic and the production build passed.
@@ -927,6 +931,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+Keep Free Kick info and pause inside the game view so the court remains visible. Reuse the normal match pause menu and use a capture of the current goal area in Match Details so it reflects the kick the player is about to take.
+
 Bundle Oxanium as one variable WOFF2 and use the shared display font token for neon-retro headings and primary actions. Use system sans-serif as the loading and character fallback.
 
 Mount the pause, control guide and bindings dialogs inside the game box so they follow the court when the window rotates or resizes. Keep the joystick, swipes and charge meter on Phaser and share match pause, restart and quit callbacks across both versions. Continue saving desktop remaps in browser storage.
@@ -1503,6 +1509,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+Check the Free Kick briefing, guide and pause menu inside Reddit’s expanded mobile view.
+
 Check the mobile HUD, pause overlay and controls guide inside Reddit's expanded game view on a phone.
 
 Check the desktop pause and bindings dialogs inside Reddit's expanded game view.
@@ -2033,6 +2041,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-30 — Applied the approved neon-retro design to Free Kick Match Details and How to Play, and brought the Free Kick pause menu in line with the normal match menu.
 
 - 2026-11-30 — Added the approved mobile match HUD, plain i controls guide and neon pause menu.
 

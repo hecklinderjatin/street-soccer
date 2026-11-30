@@ -135,22 +135,6 @@ try {
       null,
       { timeout: 60000 }
     );
-  const press = async (label) => {
-    const point = await page.evaluate((label) => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick');
-      const button = s.overlayLayer?.list.find((b) => b.label?.text === label);
-      if (!button) throw Error('Missing button ' + label);
-      const b = button.getBounds(),
-        r = g.canvas.getBoundingClientRect();
-      return {
-        x: r.x + (b.centerX * r.width) / g.scale.width,
-        y: r.y + (b.centerY * r.height) / g.scale.height,
-      };
-    }, label);
-    await page.mouse.click(point.x, point.y, { delay: 70 });
-    await page.waitForTimeout(80);
-  };
 
   await page.addInitScript(() =>
     localStorage.setItem(
@@ -161,27 +145,25 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(base + '/freekick-challenge.html?debug');
   await ready();
-  await page.evaluate(() =>
-    window.__game.scene.getScene('FreeKick').setOverlay('help')
-  );
-  await page.waitForTimeout(150);
-  const help = await page.evaluate(() => {
-    const s = window.__game.scene.getScene('FreeKick');
-    return {
-      images: s.overlayLayer.list.filter((n) => n.type === 'Image').length,
-      overflow: s.overlayLayer.list
-        .filter(
-          (n) =>
-            n.type === 'BitmapText' &&
-            n.y > 180 &&
-            n.y < 950 &&
-            n.getBounds().right > s.scale.width - 48
-        )
-        .map((n) => n.text),
-    };
-  });
-  assert.ok(help.images >= 5);
-  assert.deepEqual(help.overflow, []);
+  await page.getByRole('button', { name: 'How to play', exact: true }).click();
+  const help = page.getByRole('dialog', { name: 'How to play' });
+  assert.ok((await help.locator('.fk-info-step').count()) >= 5);
+  for (const [width, height] of [
+    [320, 480],
+    [844, 390],
+    [390, 600],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const panel = await help.boundingBox();
+    const play = await help
+      .getByRole('button', { name: 'Play', exact: true })
+      .boundingBox();
+    assert.ok(panel.x >= 0 && panel.y >= 0);
+    assert.ok(
+      panel.x + panel.width <= width && panel.y + panel.height <= height
+    );
+    assert.ok(play.y + play.height <= height);
+  }
   await page.screenshot({ path: '/tmp/freekick-help-polished.png' });
   await page.evaluate(() => {
     const g = window.__game,
@@ -217,9 +199,7 @@ try {
   await page.locator('.fk-results-screen').waitFor();
   assert.equal(await page.locator('.results-stats > div').count(), 6);
   assert.equal(
-    await page
-      .getByRole('button', { name: 'JOIN', exact: true })
-      .isVisible(),
+    await page.getByRole('button', { name: 'JOIN', exact: true }).isVisible(),
     true
   );
   await page.getByRole('link', { name: 'PRACTICE', exact: true }).click();

@@ -11,6 +11,7 @@ await writeFile(
   sdk,
   `export const context={postId:'t3_fk',username:'tester',postData:{matchType:'freekick',freeKick:{kicker:'pink',wall:'blue',lives:2,goals:3,distanceM:20,wallFromGoalM:10,difficulty:'hard'}}};
 export const canRunAsUser=async()=>true;
+export const navigateTo=()=>{};
 export const requestExpandedMode=()=>{};
 export const exitExpandedMode=event=>{if(!event.isTrusted||event.type!=='click')throw Error('Quit requires native click');window.__exited=true;};
 export const showForm=async form=>{(window.__forms??=[]).push(form);return {action:window.__cancel?'CANCELED':'SUBMITTED',values:{comment:'Great run',includeStats:true}};};
@@ -102,22 +103,8 @@ try {
       null,
       { timeout: 60000 }
     );
-  const press = async (label) => {
-    const point = await page.evaluate((label) => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick');
-      const button = s.overlayLayer?.list.find((b) => b.label?.text === label);
-      if (!button) throw Error('Missing button ' + label);
-      const b = button,
-        r = g.canvas.getBoundingClientRect();
-      return {
-        x: r.x + (b.x * r.width) / g.scale.width,
-        y: r.y + (b.y * r.height) / g.scale.height,
-      };
-    }, label);
-    await page.mouse.click(point.x, point.y, { delay: 70 });
-    await page.waitForTimeout(80);
-  };
+  const press = (name) =>
+    page.getByRole('button', { name, exact: true }).click();
 
   const count = (suffix) =>
     events.filter((e) => e.path.endsWith(suffix)).length;
@@ -142,16 +129,16 @@ try {
     }
     await ready();
     assert.equal(count('/start'), 0, 'briefing does not start');
-    await press('NEXT');
+    await press('How to play');
     assert.equal(count('/start'), 0, 'help does not start');
-    await press('PLAY');
+    await press('Play');
     await waitCount('/start', 1);
     assert.deepEqual(events.find((e) => e.path.endsWith('/start')).body, {
       mode: practice ? 'freekick-practice' : 'freekick-challenge',
       difficulty: 'hard',
       durationSec: 0,
       rematch: false,
-      level: practice ? 3 : 5,
+      level: practice ? 3 : 7,
       goalTarget: practice ? 0 : 3,
       lives: practice ? 0 : 2,
     });
@@ -166,14 +153,14 @@ try {
       time
     );
     if (practice) {
-      await press('NEW SPOT');
+      await press('New spot');
       assert.equal(count('/start'), 1);
       assert.equal(count('/end'), 0);
       await page.evaluate(() =>
         window.__game.scene.getScene('FreeKick').setOverlay('pause')
       );
     }
-    await press('RESTART');
+    await press('Restart');
     await ready();
     await waitCount('/end', 1);
     assert.equal(
@@ -181,7 +168,7 @@ try {
       'quit'
     );
     assert.equal(count('/start'), 1, 'restart waits for commitment');
-    await press('START GAME');
+    await press('Start game');
     await waitCount('/start', 2);
     assert.equal(
       events.filter((e) => e.path.endsWith('/start'))[1].body.rematch,
@@ -191,7 +178,7 @@ try {
       await page.evaluate(() =>
         window.__game.scene.getScene('FreeKick').setOverlay('pause')
       );
-      await page.locator('.fk-pause-quit').click();
+      await page.getByRole('link', { name: 'Quit match' }).click();
       await waitCount('/end', 2);
       assert.equal(
         events.filter((e) => e.path.endsWith('/end'))[1].body.mode,
@@ -218,7 +205,7 @@ try {
         .click();
       await ready();
       assert.equal(count('/start'), 2, 'replay waits for start');
-      await press('START GAME');
+      await press('Start game');
       await waitCount('/start', 3);
       await page.evaluate(() => {
         const s = window.__game.scene.getScene('FreeKick');
@@ -240,7 +227,7 @@ try {
   events.length = 0;
   await page.goto(base + '/freekick-challenge.html?debug');
   await ready();
-  await press('START GAME');
+  await press('Start game');
   await waitCount('/start', 1);
   await page.evaluate(() => {
     const s = window.__game.scene.getScene('FreeKick');

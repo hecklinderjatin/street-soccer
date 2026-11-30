@@ -72,31 +72,7 @@ try {
     () => window.__game?.scene.getScene('FreeKick')?.overlay === 'details'
   );
   await page.locator('#boot-loading').waitFor({ state: 'detached' });
-  const press = async (label) => {
-    const point = await page.evaluate((label) => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick');
-      const button = s.overlayLayer.list.find(
-        (button) => button.label?.text === label
-      );
-      if (!button) throw Error('Missing button: ' + label);
-      const r = g.canvas.getBoundingClientRect();
-      return {
-        x: r.x + (button.x * r.width) / g.scale.width,
-        y: r.y + (button.y * r.height) / g.scale.height,
-      };
-    }, label);
-    // Let Phaser process the press on a frame before releasing the button.
-    await page.mouse.move(point.x, point.y);
-    await page.mouse.down();
-    await page.evaluate(() =>
-      new Promise((resolveFrame) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolveFrame))
-      )
-    );
-    await page.mouse.up();
-  };
-  await press('START GAME');
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await page.waitForFunction(
     () => window.__game.scene.getScene('FreeKick').overlay === null
   );
@@ -127,11 +103,11 @@ try {
   await page.waitForFunction(
     () => window.__game.scene.getScene('FreeKick').overlay === 'pause'
   );
-  await press('RESTART');
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
   await page.waitForFunction(
     () => window.__game.scene.getScene('FreeKick').overlay === 'details'
   );
-  await press('START GAME');
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await page.waitForFunction(() => {
     const s = window.__game.scene.getScene('FreeKick');
     return s.overlay === null && s.phase === 'aim' && s.shots === 0;

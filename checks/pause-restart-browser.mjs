@@ -11,6 +11,7 @@ await writeFile(
   sdk,
   `export const context={postId:'t3_fk',username:'tester',postData:{matchType:'freekick',freeKick:{kicker:'pink',wall:'blue',lives:2,goals:3,distanceM:20,wallFromGoalM:10,difficulty:'hard'}}};
 export const canRunAsUser=async()=>true;
+export const navigateTo=()=>{};
 export const requestExpandedMode=()=>{};
 export const exitExpandedMode=event=>{if(!event.isTrusted||event.type!=='click')throw Error('Quit requires native click');window.__exited=true;};
 export const showForm=async form=>{(window.__forms??=[]).push(form);return {action:window.__cancel?'CANCELED':'SUBMITTED',values:{comment:'Great run',includeStats:true}};};
@@ -92,28 +93,14 @@ try {
       null,
       { timeout: 60000 }
     );
-  const press = async (label) => {
-    const point = await page.evaluate((label) => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick');
-      const button = s.overlayLayer?.list.find((b) => b.label?.text === label);
-      if (!button) throw Error('Missing button ' + label);
-      const b = button.getBounds(),
-        r = g.canvas.getBoundingClientRect();
-      return {
-        x: r.x + (b.centerX * r.width) / g.scale.width,
-        y: r.y + (b.centerY * r.height) / g.scale.height,
-      };
-    }, label);
-    await page.mouse.click(point.x, point.y, { delay: 70 });
-    await page.waitForTimeout(80);
-  };
 
   for (const entry of ['freekick-challenge.html', 'freekick-practice.html']) {
     await page.goto(base + '/' + entry + '?debug');
     if (entry.includes('practice')) {
-      assert.equal(await page.locator('#practice-level').inputValue(),'5');
-      await page.screenshot({path:'/tmp/freekick-practice-setup-updated.png'});
+      assert.equal(await page.locator('#practice-level').inputValue(), '7');
+      await page.screenshot({
+        path: '/tmp/freekick-practice-setup-updated.png',
+      });
       await page.locator('#practice-level').selectOption('3');
       await page.locator('button[type=submit]').click();
     }
@@ -136,26 +123,18 @@ try {
         challenge: s.challenge,
       };
     });
-    const position = await page.evaluate(() => {
-      const g = window.__game,
-        s = g.scene.getScene('FreeKick'),
-        r = g.canvas.getBoundingClientRect();
-      const b = s.overlayLayer.list.find((n) => n.label?.text === 'RESTART');
-      const quit = document
-        .querySelector('.fk-pause-quit')
-        .getBoundingClientRect();
-      return {
-        x: r.x + (b.x * r.width) / g.scale.width,
-        y: r.y + (b.y * r.height) / g.scale.height,
-        quitTop: quit.top,
-        restartBottom: r.y + ((b.y + 40) * r.height) / g.scale.height,
-      };
-    });
-    assert.ok(position.quitTop > position.restartBottom);
+    const pause = page.getByRole('dialog', { name: 'Paused' });
+    const restart = pause.getByRole('button', { name: 'Restart' });
+    const restartBox = await restart.boundingBox();
+    const quitBox = await pause
+      .getByRole('link', { name: 'Quit match' })
+      .boundingBox();
+    assert.equal(restartBox.y, quitBox.y);
+    assert.ok(restartBox.x + restartBox.width <= quitBox.x);
     await page.screenshot({
       path: '/tmp/pause-' + entry.replace('.html', '') + '.png',
     });
-    await page.mouse.click(position.x, position.y, { delay: 70 });
+    await restart.click();
     await page.waitForTimeout(100);
     const after = await page.evaluate(() => {
       const s = window.__game.scene.getScene('FreeKick');
@@ -185,7 +164,7 @@ try {
     assert.equal(after.practice, before.practice);
     assert.equal(after.level, before.level);
     assert.deepEqual(after.challenge, before.challenge);
-    assert.equal(await page.locator('.fk-pause-quit').count(), 0);
+    assert.equal(await page.getByRole('dialog', { name: 'Paused' }).count(), 0);
   }
   assert.equal(saves.length, 0);
   assert.equal(posts.length, 0);
