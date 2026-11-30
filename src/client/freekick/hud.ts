@@ -32,6 +32,7 @@ export type FreeKickHudState = {
   hint: { text: string; gold: boolean } | null;
   side: boolean; // Change side is available
   tourCard: TourCard | null;
+  centerResult?: boolean; // the tournament's result animation owns the message
   // Penalties: whose turn it is, shown as a colour (screen edge, tag), a
   // short card in the tag's place at each turn, and the kicks so far in
   // the score boxes.
@@ -262,8 +263,18 @@ export function createFreeKickHud(
       }
 
       const pen = state.penalty;
-      root.dataset.role = pen?.role ?? '';
-      kick.dataset.role = pen?.role ?? '';
+      const tc = state.tourCard;
+      // One owner for the message: a tournament card, the role badge, or
+      // the center-screen result. Never stack them over the same court.
+      card.hidden = !pen || tc !== null || state.centerResult === true;
+      kick.hidden = pen !== null || tc !== null || state.centerResult === true;
+      if (pen) {
+        root.dataset.role = pen.role;
+        kick.dataset.role = pen.role;
+      } else {
+        delete root.dataset.role;
+        delete kick.dataset.role;
+      }
       // Penalties: one badge at the top centre says whose turn it is
       // (pulsing when it changes), then how the kick went.
       if (pen && pen.turn !== turnKey) {
@@ -283,7 +294,6 @@ export function createFreeKickHud(
         card.dataset.outcome = outcome ? (outcome.good ? 'good' : 'bad') : '';
       }
 
-      const tc = state.tourCard;
       const preview = tc?.kind === 'preview';
       root.toggleAttribute('data-shoot-only', preview);
       shoot.hidden = !preview;

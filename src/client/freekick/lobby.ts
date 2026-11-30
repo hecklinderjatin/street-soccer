@@ -75,7 +75,7 @@ export function showFreeKickLobby() {
     ${previewBrand}
     <div class="freekick-lobby-details mobile-lobby-details post-details">
       <div class="post-category">FREE KICK</div>
-      <h1 class="post-title freekick-tagline">${penalty ? 'Penalty Shootout' : titleCase(mode)}</h1>
+      <h1 class="post-title freekick-tagline">${penalty ? 'Penalty Shootout' : aim ? 'Bullseye' : titleCase(mode)}</h1>
       <div class="post-settings"></div>
       <div class="post-actions">
         <a class="freekick-challenge mobile-play"></a>
@@ -94,7 +94,7 @@ export function showFreeKickLobby() {
         : penalty
           ? 'PLAY PENALTY'
           : aim
-            ? 'PLAY TARGET'
+            ? 'PLAY BULLSEYE'
             : shrink
               ? 'PLAY SHRINK'
               : infinity

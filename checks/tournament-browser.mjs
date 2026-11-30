@@ -120,14 +120,14 @@ try {
         .click();
       await page
         .locator('.tour-live-count')
-        .filter({ hasText: '1 player online' })
+        .filter({ hasText: '0 players online' })
         .waitFor();
     }
   }
   const [alice, bob] = pages;
   await alice
     .locator('.tour-live-count')
-    .filter({ hasText: '2 players online' })
+    .filter({ hasText: '1 player online' })
     .waitFor();
   await alice.screenshot({
     path: 'node_modules/.cache/tournament-live-count.png',
@@ -148,8 +148,73 @@ try {
   const kickGate = (page) => page.locator('.fk-hud-gate[data-kind="shoot"]');
   const shotCount = (name) =>
     requests.filter((r) => r.name === name && r.action === 'shot').length;
+  async function checkLabels(page, expected) {
+    const layout = await page.evaluate(() => {
+      const visible = (element) =>
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility !== 'hidden';
+      const rect = (element) => {
+        const r = element.getBoundingClientRect();
+        return {
+          text: element.textContent,
+          x: r.x,
+          y: r.y,
+          right: r.right,
+          bottom: r.bottom,
+        };
+      };
+      return {
+        width: innerWidth,
+        height: innerHeight,
+        labels: [
+          ...document.querySelectorAll(
+            '.fk-hud-rolecard, .fk-hud-kick, .fk-hud-gate-card'
+          ),
+        ]
+          .filter(visible)
+          .map(rect),
+        scores: [...document.querySelectorAll('.fk-hud-score')]
+          .filter(visible)
+          .map(rect),
+      };
+    });
+    assert.equal(layout.labels.length, expected, JSON.stringify(layout));
+    for (const label of layout.labels) {
+      assert.ok(
+        label.x >= 0 &&
+          label.right <= layout.width &&
+          label.y >= 0 &&
+          label.bottom <= layout.height,
+        `label fits viewport: ${JSON.stringify(label)}`
+      );
+      for (const score of layout.scores)
+        assert.ok(
+          label.right <= score.x ||
+            label.x >= score.right ||
+            label.bottom <= score.y ||
+            label.y >= score.bottom,
+          `label doesn't overlap score: ${JSON.stringify(layout)}`
+        );
+    }
+  }
   async function shoot(page) {
+    await kickGate(page).waitFor();
+    await checkLabels(page, 1);
+    await page.screenshot({
+      path: `node_modules/.cache/tournament-labels-ready-${page === alice ? 'portrait' : 'landscape'}.png`,
+    });
+    if (page === alice) {
+      await page.setViewportSize({ width: 320, height: 480 });
+      await checkLabels(page, 1);
+      await page.screenshot({
+        path: 'node_modules/.cache/tournament-labels-narrow.png',
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+    }
     await kickGate(page).click();
+    await page.locator('.fk-hud-rolecard').waitFor();
+    await page.locator('.fk-hud-side').waitFor();
+    await checkLabels(page, 1);
     const switchPosition = await page.locator('.fk-hud-side').boundingBox();
     assert.ok(switchPosition);
     const points = await page.evaluate(() => {
@@ -172,6 +237,7 @@ try {
     await page.mouse.up();
     const button = page.getByRole('button', { name: 'Shoot', exact: true });
     await button.waitFor();
+    await checkLabels(page, 0);
     const position = await button.boundingBox();
     assert.ok(
       position && position.y + position.height <= switchPosition.y + 2,
@@ -201,10 +267,21 @@ try {
       page,
       () => window.__game?.scene.getScene('FreeKick').tourReplay === true
     );
+    await page.locator('.fk-hud-gate[data-kind="replay"]').waitFor();
+    await checkLabels(page, 1);
+    await page.screenshot({
+      path: `node_modules/.cache/tournament-labels-replay-${page === alice ? 'portrait' : 'landscape'}.png`,
+    });
     return page.evaluate(() => {
       const s = window.__game.scene.getScene('FreeKick');
       return {
-        strike: s.strike,
+        // The animation adds its local clock as `at` after run-up. Compare
+        // the actual shot inputs regardless of when the screenshot ends.
+        strike: {
+          power: s.strike.power,
+          targetY: s.strike.targetY,
+          contact: s.strike.contact,
+        },
         dive: s.replayDive,
         resolved: s.tour.view.last,
       };
@@ -232,8 +309,10 @@ try {
     'the keeper receives the first shot before shooting'
   );
   assert.equal(await bob.locator('.fk-hud-gate[data-kind="save"]').count(), 0);
+  await checkLabels(bob, 1);
   await tapShoot(alice);
   await alice.locator('.fk-hud-gate[data-kind="wait"]').waitFor();
+  await checkLabels(alice, 1);
   const first = await awaitReplay(alice); // Bob stays central in this cycle.
   assert.deepEqual(first.strike, first.resolved.strike);
   assert.equal(first.dive, null);
@@ -242,6 +321,9 @@ try {
     () =>
       window.__game.scene.getScene('FreeKick').penaltyCelebration.root.visible
   );
+  await alice.locator('.fk-hud-gate').waitFor({ state: 'hidden' });
+  await alice.locator('.fk-hud-rolecard').waitFor({ state: 'hidden' });
+  await checkLabels(alice, 0);
   const actualFeedback = await alice.evaluate(() => {
     const s = window.__game.scene.getScene('FreeKick');
     return {
@@ -375,7 +457,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    'Tournament browser passed: live count 1→2, pulsing Shoot-only button above Change side, reduced motion, immediate delivery, exact replay, retries, alternating roles, centered Classic goal/save/miss headlines at portrait/landscape sizes'
+    'Tournament browser passed: one non-overlapping label across Ready/aim/save/wait/replay, no top labels over results, narrow/portrait/landscape fit, other-player count 0→1, Shoot-only pulse, immediate delivery, retries, alternating roles and centered Classic goal/save/miss headlines'
   );
 } catch (error) {
   for (const page of pages) {

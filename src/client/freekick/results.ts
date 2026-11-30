@@ -92,7 +92,7 @@ export function freeKickResults(
     : penalty
       ? 'PENALTY'
       : challenge.config.mode === 'target'
-        ? 'TARGET'
+        ? 'BULLSEYE'
         : shrink
           ? 'SHRINK'
           : infinity

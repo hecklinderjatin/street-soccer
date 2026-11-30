@@ -180,7 +180,7 @@ const FREE_KICK_FORM_LABEL = {
   challenge: 'Challenge',
   infinity: 'Infinity',
   shrink: 'Shrink',
-  target: 'Target',
+  target: 'Bullseye',
   penalty: 'Penalty',
 } as const;
 export type FreeKickFormMode = keyof typeof FREE_KICK_FORM_LABEL;
@@ -222,7 +222,7 @@ export const freeKickModeForm: Form = {
         { value: 'challenge', label: 'Challenge — fixed goal target' },
         { value: 'infinity', label: 'Infinity — survive from Easy to Pro' },
         { value: 'shrink', label: 'Shrink — the goal gets smaller' },
-        { value: 'target', label: 'Target — hit the ring, no keeper' },
+        { value: 'target', label: 'Bullseye — hit the ring, no keeper' },
         { value: 'penalty', label: 'Penalty — take turns shooting and saving' },
       ],
     },
@@ -319,7 +319,7 @@ export function challengeFormFor(
         ? freeKickMode === 'penalty'
           ? 'Create a Penalty shootout post: players take turns shooting and saving against the computer, then sudden death until someone is ahead. Only wins rank.'
         : freeKickMode === 'target'
-          ? 'Create a Target post: choose team colours and lives. No keeper or wall: players score through a shrinking ring past obstacles, which use the wall colour. Most goals wins.'
+          ? 'Create a Bullseye post: choose team colours and lives. No keeper or wall: players score through a shrinking ring past obstacles, which use the wall colour. Most goals wins.'
         : freeKickMode === 'shrink'
           ? 'Create a Shrink post: choose team colours, lives and difficulty. The goal gets smaller after every goal; most goals wins.'
         : freeKickMode === 'infinity'

@@ -28,7 +28,7 @@ const MODE_NAME = {
   infinity: 'Infinity',
   penalty: 'Penalty',
   shrink: 'Shrink',
-  target: 'Target',
+  target: 'Bullseye',
 } as const;
 
 function details(state: InfoState) {

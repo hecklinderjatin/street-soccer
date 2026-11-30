@@ -8,6 +8,16 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**Ended tournament entry (2026-12-01).** Remove Play Tournament on ended posts, including when a feed card remains open through its deadline or resumes from the background. Keep Friendly, Custom game and the leaderboard. The category/time-left change to Ended at expiry too. Local Chrome verifies an initially ended card has no ranked button, an active card has it, and a simulated resume past the deadline removes it and marks the card Ended. Updated portrait/wide previews saved; portrait inspected. Types, targeted lint, build, upload-entry guard and diff checks pass. No deployment.
+
+**Free Kick Bullseye name (2026-12-01).** Rename the Free Kick Target mode to Bullseye in Custom game choices, creator forms, feed title/play button, details/help, progress/practice labels, results mode heading and new-post fallback. Keep the stored `target` mode ID and existing leaderboard/config keys for compatibility. The match/Chaos/Daily Target mode keeps its name. Types, targeted lint, creator-form/post-fallback checks, production build, upload-entry guard and diff checks pass. No deployment.
+
+**Non-overlapping penalty labels (2026-12-01).** Give the tournament role badge, Ready/wait/replay card and center result mutually exclusive visibility. Consolidate repeated role wording, remove duplicate canvas wait text, wrap narrow labels and reserve one top message slot below the scoreboard (76 px in short landscape, 100 px otherwise). Ready owns its instructions; aiming/saving shows one role plus kick count/timer; Shoot-only hides other messages; waiting/replay replaces the role badge; resolved shots show only the center outcome. The pre-match VS/Ready screen also hides the game's labels underneath. Two-player Chrome checks pass for one visible message across Ready/aim/save/wait/replay, no top message during results, no score overlap, and viewport fit at 320×480, 390×844 and 844×390. This run also verifies the other-player count 0→1 and boot-free Ready card. Types, lint, Free Kick panels, tournament/core/route checks, build and upload-entry guard pass; narrow/portrait/landscape screenshots inspected. Existing player celebration-frame warnings remain. No deployment.
+
+**Turn label without the boot (2026-12-01).** Remove the foot/boot from Your kick's turn badge and tournament Ready card. Close the unused badge column; keep the text, kick number and goalkeeper glove. CSS-only change; formatting, production build, upload-entry guard and diff checks pass. No deployment.
+
+**Tournament online count excludes yourself (2026-12-01).** Presence reports `max(0, total − 1)` for signed-in viewers: alone shows 0, one other player shows 1. Guest lookups still count all registered players because guests never add themselves. Account deduplication and stale-player expiry remain. Existing presence/core/route checks and browser expectations updated; tournament checks, types, targeted lint and diff checks pass. Browser suite was not rerun for this count-only change. No deployment.
+
 **Tournament UI follow-up (2026-12-01).** Replace the post-swipe Continue popup with a pulsing Shoot button above Change side's usual position; only that button remains at that step (including hiding sound, score and role readouts). It opens the local replay; swipe-end submission remains unchanged. Matchmaking shows recently active tournament players, including those searching or playing: a heartbeat every 3 s, deduplicated by account, stale after 15 s, with a short Redis expiry and an unavailable state on request failure. Classic's GoalCelebration component supplies centered GOOOAL/SAVEDDDD/MISSED headlines with the same comic animation, responsive fitting, result-duration fade and reduced-motion handling. Tournament rules/routes/presence expiry checks, two-player Chrome (live count 1→2, button placement/sole-control/pulse/reduced motion, immediate submission, replay data, retries and role reversal), types, lint, Free Kick panels, build and upload-entry guard pass. Portrait/landscape Shoot and portrait center-feedback screenshots inspected. Existing player celebration-frame warnings remain. No deployment or live Reddit/phone playtest.
 
 **Alternating tournament penalties (2026-12-01).** Replaces the simultaneous round flow below. One player sets up and swipes; swipe end submits the shot immediately and the opponent's save animation starts automatically. Continue is local UI only: it opens the resolved shot and keeper response, or waits until the response arrives. After the replay the roles reverse; replay timeouts prevent a stalled cycle. Rule/route checks cover role enforcement, stale/duplicate inputs, partial scores, sudden death, round limits, timeouts and friendlies. Two-browser-player checks cover real swipes, automatic saving, Continue before/after defence, exact replay data and lost-acknowledgement retry in portrait/landscape. Types, lint, Free Kick panels and production build/upload-entry guard pass. Existing compact-atlas celebration-frame warnings appear in the browser; shot/dive replay checks pass. No deployment or live Reddit playtest.
@@ -939,6 +949,16 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Ended post action (2026-12-01):** hide ranked tournament entry after its end time on both initial render and live expiry; keep the non-ranked actions available.
+
+- **Bullseye display name (2026-12-01):** rename only the Free Kick mode's player-facing name; keep `target` IDs, saved configurations, records and match/Daily Target intact.
+
+- **Tournament message ownership (2026-12-01):** show one stage/role message at a time. A gate card replaces the role badge; resolved shots use only the center result. The score and active message occupy separate vertical areas in short landscape views too.
+
+- **Turn label (2026-12-01):** shooting labels are text-only, without the foot/boot or an empty icon column; saving keeps its glove.
+
+- **Other-player count (2026-12-01):** exclude the signed-in viewer in the presence response so every caller receives the same viewer-relative meaning; guests are not subtracted because they do not register a heartbeat.
+
 - **Tournament UI follow-up (2026-12-01):** Shoot after the swipe is a local replay control. Live players means recently active tournament visitors, including search and matches, with short-lived presence and automatic expiry. Penalty outcomes reuse Classic's GoalCelebration component in a responsive center layout.
 
 - **Tournament turn flow (2026-12-01):** one shot/save/replay cycle at a time. Continue never sends the shot or starts the keeper; the shot is sent on swipe end. The server accepts input only from the active shooter/keeper and swaps roles after replay completion or its allowance expires.
@@ -1533,6 +1553,16 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Check the ended feed card on Reddit, including leaving it open across the deadline.
+
+- Confirm the Bullseye name on existing Free Kick Target posts and Custom game selections in the next live playtest.
+
+- Check the single-message tournament HUD with two accounts on Reddit/real phones; local narrow/portrait/landscape stage checks pass.
+
+- Confirm the text-only Your kick badge and Ready card during the next phone playtest.
+
+- Verify the other-player lobby count on Reddit: 0 alone, 1 with one other active account.
+
 - Playtest the tournament Shoot-only step, live count and centered goal/save/miss headlines with two accounts on real phones/Reddit; existing player celebration-frame warnings still need artwork follow-up.
 
 - Playtest alternating tournament penalties on Reddit with two real phones; check swipe/save timing and Continue/wait/replay. Existing compact-atlas celebration-frame warnings need separate artwork follow-up.
@@ -2081,6 +2111,16 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-12-01 — Remove Play Tournament after expiry:** omit it from ended cards and remove it at the deadline on already-open cards; refresh ended labels at the same time. Chrome initial/active/resumed-expiry checks, types, targeted lint, build, upload-entry guard and diff checks pass. Updated preview generated; no deployment.
+
+- **2026-12-01 — Rename Free Kick Target to Bullseye:** update mode names throughout Free Kick menus, post creation/fallback, feed, progress/practice and results. Keep persisted IDs and the separate match/Daily Target name. Types, targeted lint, form/post-fallback checks, build and upload-entry guard pass; no deployment.
+
+- **2026-12-01 — Consolidate tournament labels:** prevent the turn badge and replay/wait card from stacking, remove repeated canvas wait text, hide aiming controls under Ready, and hide top labels during centered outcomes. Two-player browser checks verify message count, score separation and viewport fit across stages in narrow/portrait/landscape. Types, lint, panels, tournament rules/routes, build and upload-entry guard pass; screenshots inspected. No deployment.
+
+- **2026-12-01 — Remove the turn-label foot:** hide the boot on shooting badges and Ready cards, and collapse its badge column while preserving keeper labels. Formatting, build, upload-entry guard and diff checks pass; no deployment.
+
+- **2026-12-01 — Exclude yourself from the online count:** subtract the authenticated viewer from presence totals, clamp at zero, and update existing presence/route/browser expectations. Tournament/core/route checks, types, targeted lint and diff checks pass; no deployment.
 
 - **2026-12-01 — Tournament UI follow-up:** replace Continue popup with the pulsing Shoot-only replay button; add expiring account-deduplicated tournament presence and a live matchmaking count; reuse Classic's center-screen comic goal/save/miss effect. Rule/route/presence checks, two-player Chrome, types, lint, panels, build and upload-entry guard pass; screenshots inspected. No deployment.
 

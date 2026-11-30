@@ -696,7 +696,7 @@ export class FreeKickScene extends Phaser.Scene {
               : this.challenge?.mode === 'penalty'
                 ? this.turnLabel()
                 : this.challenge?.mode === 'target'
-                  ? `TARGET ${this.goals + 1}`
+                  ? `BULLSEYE ${this.goals + 1}`
                   : this.challenge
                     ? `ROUND ${this.goals + 1}  LEVEL ${this.setup.level.level}`
                     : this.retry
@@ -1099,7 +1099,7 @@ export class FreeKickScene extends Phaser.Scene {
         true
       );
       if (up) this.hint = `ROUND ${this.goals + 1}: NEW ANGLE, TOUGHER DEFENCE`;
-      else if (this.challenge?.mode === 'target') this.hint = 'NEW TARGET';
+      else if (this.challenge?.mode === 'target') this.hint = 'NEW BULLSEYE';
       // Shrink keeps one level: only the goal changes.
       else if (this.challenge?.mode === 'shrink')
         this.hint = `NEW SPOT: ${shrinkLabel(this.goals)}`;
@@ -1779,7 +1779,11 @@ export class FreeKickScene extends Phaser.Scene {
       this.tourPending !== null &&
       this.phase === 'wait' &&
       !this.tourContinue;
-    const show = playing && this.phase === 'aim' && !this.editing;
+    const show =
+      playing &&
+      this.phase === 'aim' &&
+      !this.editing &&
+      this.tourGate === null;
     this.pauseButton.setVisible(playing && !this.playground && !this.tour);
     this.infoButton.setVisible(playing && !this.playground && !this.tour);
     this.soundButton.setVisible(playing && !this.playground && !previewButton);
@@ -1805,11 +1809,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.hintText.setVisible(show && !swiping);
     if (!playing) return;
     if (this.tour && this.phase === 'wait') {
-      if (previewButton) return;
-      this.swipeLabel
-        .setVisible(true)
-        .setTint(PAL.white)
-        .setText(this.tour.status());
+      // The HUD owns the waiting message; don't repeat it on the canvas.
       return;
     }
     if (this.saving) {
@@ -2227,7 +2227,7 @@ export class FreeKickScene extends Phaser.Scene {
     )
       pick.add(
         new Option(
-          `${config.mode === 'target' ? 'TARGET' : config.mode === 'shrink' ? 'SHRINK GOAL' : endlessFreeKick(config) ? 'INFINITY GOAL' : 'CHALLENGE ROUND'} ${this.practiceRound + 1}`,
+          `${config.mode === 'target' ? 'BULLSEYE' : config.mode === 'shrink' ? 'SHRINK GOAL' : endlessFreeKick(config) ? 'INFINITY GOAL' : 'CHALLENGE ROUND'} ${this.practiceRound + 1}`,
           String(this.practiceRound + 1)
         )
       );
@@ -2287,7 +2287,8 @@ export class FreeKickScene extends Phaser.Scene {
       this.phase !== 'loading' &&
       this.phase !== 'over' &&
       !this.editing &&
-      this.practicePanel === null;
+      this.practicePanel === null &&
+      this.tour?.view.status !== 'ready';
     const shootout = this.setup.penalty && !this.practice;
     const custom = c?.mode === 'custom';
     const metres = Math.round(this.setup.distance / FK.pxPerMetre);
@@ -2356,6 +2357,9 @@ export class FreeKickScene extends Phaser.Scene {
       side: this.sideButton.visible,
       penalty: this.setup.penalty ? this.penaltyHud() : null,
       tourCard: this.tourCard(),
+      centerResult: Boolean(
+        this.tour && this.phase === 'flight' && this.play?.outcome
+      ),
     });
   }
 
@@ -2395,7 +2399,11 @@ export class FreeKickScene extends Phaser.Scene {
           : 'Watch your shot and their save attempt',
         seconds: null,
       };
-    if (this.tourReplay && (this.phase === 'runup' || this.phase === 'flight'))
+    if (
+      this.tourReplay &&
+      (this.phase === 'runup' ||
+        (this.phase === 'flight' && !this.play?.outcome))
+    )
       return {
         kind: 'replay',
         title: 'Your shot',
@@ -2440,16 +2448,36 @@ export class FreeKickScene extends Phaser.Scene {
     };
     const turn = this.penaltyTurnText();
     const role: FreeKickRole = this.saving ? 'save' : 'shoot';
+    const v = this.tour?.view;
+    const waiting = this.phase === 'wait';
+    const round =
+      v && v.round >= TOURNAMENT.kicksEach
+        ? 'Sudden death'
+        : `Kick ${(v?.round ?? 0) + 1} of ${TOURNAMENT.kicksEach}`;
+    const title =
+      waiting && v
+        ? v.status === 'replay'
+          ? 'Opponent watching'
+          : v.status === 'shoot'
+            ? 'Opponent shooting'
+            : 'Waiting for opponent'
+        : this.saving
+          ? 'You’re in goal'
+          : 'Your kick';
     return {
       role,
       turn: String(this.kickSerial),
       card: {
-        title: this.saving ? 'You’re in goal' : 'Your kick',
+        title,
         // (The score is in the score boxes.)
         sub: this.practice
           ? 'Practice'
-          : this.tour
-            ? this.kickText.text
+          : this.tour && v
+            ? this.tour.offline
+              ? 'Reconnecting…'
+              : v.awaySec !== null
+                ? `Opponent away · you win in ${v.awaySec}s`
+                : `${round} · ${v.secondsLeft}s`
             : this.saving && turn.startsWith('Kick')
               ? `Their kick${turn.slice(4)}`
               : turn,
@@ -2479,7 +2507,7 @@ export class FreeKickScene extends Phaser.Scene {
       return `Playground · ${DIFFICULTY_LABEL[c.custom.difficulty]}`;
     if (c.mode === 'infinity') return `Infinity · ${infinitySkill(this.goals)}`;
     if (c.mode === 'shrink') return shrinkLabel(this.goals);
-    if (c.mode === 'target') return `Target ${this.goals + 1}`;
+    if (c.mode === 'target') return `Bullseye ${this.goals + 1}`;
     return `Challenge · Round ${this.goals + 1}`;
   }
 

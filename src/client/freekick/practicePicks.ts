@@ -18,7 +18,7 @@ export function practicePicks(config: FreeKickChallengeConfig): PracticePick[] {
   if (config.mode === 'target')
     return FK.aimPracticeGoals.map((goals) => ({
       round: goals,
-      label: `TARGET ${goals + 1}`,
+      label: `BULLSEYE ${goals + 1}`,
     }));
   if (config.mode === 'shrink')
     return FK.shrinkPracticeGoals.map((goals) => ({

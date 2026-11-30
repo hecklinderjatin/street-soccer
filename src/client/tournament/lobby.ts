@@ -49,6 +49,7 @@ export function showTournamentLobby() {
   );
   const practice = card.querySelector<HTMLElement>('.freekick-practice');
   if (practice) customGameButton(practice);
+  if (ended) card.querySelector('.freekick-challenge')?.remove();
   for (const [selector, entry, intent] of [
     ['.freekick-challenge', 'freekick-challenge', ''],
     ['.tour-friendly', 'freekick-challenge', 'friendly'],
@@ -70,6 +71,36 @@ export function showTournamentLobby() {
   card.querySelector('.post-actions')?.after(board.root);
   void board.refresh();
   host.replaceChildren(card);
+  // A feed card can stay open across the deadline. Remove ranked entry
+  // then too, including after a background tab resumes.
+  if (!ended && config) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const updateExpiry = () => {
+      clearTimeout(timer);
+      if (!card.isConnected) {
+        document.removeEventListener('visibilitychange', updateExpiry);
+        return;
+      }
+      const remaining = config.endsAt - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(updateExpiry, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      card.querySelector('.freekick-challenge')?.remove();
+      const category = card.querySelector('.post-category');
+      if (category) category.textContent = 'Tournament · ended';
+      card.querySelector('.post-settings')?.replaceChildren(
+        postStats([
+          ['Time left', 'Ended'],
+          ['Kicks', String(T.kicksEach)],
+          ['Win', `${T.winPoints} pts`],
+        ])
+      );
+      document.removeEventListener('visibilitychange', updateExpiry);
+    };
+    document.addEventListener('visibilitychange', updateExpiry);
+    updateExpiry();
+  }
   const preview = card.querySelector<HTMLElement>('.freekick-preview');
   if (preview)
     watchVisiblePreview(preview, async () => {

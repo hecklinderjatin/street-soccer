@@ -12,24 +12,24 @@ const config = { mode: 'penalty', endsAt: start + 7 * 86_400_000 };
 let now = start;
 
 // Live player counts deduplicate tabs, exclude stale heartbeats, and stay
-// scoped to the post. Looking up a count as a guest doesn't add a player.
+// scoped to the post. The viewer is excluded; guests don't add a player.
 assert.deepEqual(await core.tournamentPresence('presence', null, start), {
   players: 0,
 });
 assert.deepEqual(await core.tournamentPresence('presence', 'alice', start), {
-  players: 1,
+  players: 0,
 });
 assert.deepEqual(
   await core.tournamentPresence('presence', 'alice', start + 1000),
-  { players: 1 }
+  { players: 0 }
 );
 assert.deepEqual(
   await core.tournamentPresence('presence', 'bob', start + 2000),
-  { players: 2 }
+  { players: 1 }
 );
 assert.deepEqual(
   await core.tournamentPresence('other-post', 'alice', start + 3000),
-  { players: 1 }
+  { players: 0 }
 );
 assert.deepEqual(
   await core.tournamentPresence('presence', null, start + 16_000),
@@ -454,7 +454,7 @@ assert.equal((await request({ action: 'find' }))[0], 401);
 state.name = 'mona';
 let presence = await api.request('/presence', { method: 'POST' });
 assert.equal(presence.status, 200);
-assert.deepEqual(await presence.json(), { players: 1 });
+assert.deepEqual(await presence.json(), { players: 0 });
 state.name = null;
 presence = await api.request('/presence', { method: 'POST' });
 assert.deepEqual(

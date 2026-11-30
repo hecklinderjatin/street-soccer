@@ -130,7 +130,7 @@ const FREE_KICK_NAME: Record<FreeKickPick, string> = {
   challenge: 'Challenge',
   infinity: 'Infinity',
   shrink: 'Shrink',
-  target: 'Target',
+  target: 'Bullseye',
   penalty: 'Penalty',
 };
 const freeKickItems = (fk: CustomFreeKick): Item<FreeKickPick>[] =>

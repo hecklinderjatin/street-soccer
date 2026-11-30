@@ -261,7 +261,7 @@ assert.ok((await post('/challenge-submit', targetForm.showForm.data)).navigateTo
 assert.equal(globalThis.formPosts.at(-1).postData.freeKick.mode, 'target');
 assert.match(
   globalThis.formPosts.at(-1).textFallback.text,
-  /Free Kick Target.*through the ring.*Play Target/s
+  /Free Kick Bullseye.*through the ring.*Play Bullseye/s
 );
 assert.ok((await post('/freekick-mode',{fkMode:['invalid']})).showToast);
 const badInfinity=await post('/challenge-submit',{...infinityForm.showForm.data,fkLives:['0']});

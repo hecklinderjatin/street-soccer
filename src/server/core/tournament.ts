@@ -39,6 +39,7 @@ const presenceKey = (post: string) => `tour:${post}:presence`;
 
 // Presence is a short-lived heartbeat, not a cumulative visit count.
 // Sorted-set members deduplicate tabs; stale visitors are removed on reads.
+// The count excludes the signed-in viewer whose heartbeat was just added.
 export async function tournamentPresence(
   post: string,
   username: string | null,
@@ -48,7 +49,7 @@ export async function tournamentPresence(
   if (username) await redis.zAdd(key, { member: username, score: now });
   await redis.zRemRangeByScore(key, 0, now - T.presenceSec * 1000);
   await redis.expire(key, T.presenceSec * 2);
-  return { players: await redis.zCard(key) };
+  return { players: Math.max(0, (await redis.zCard(key)) - (username ? 1 : 0)) };
 }
 
 const expiry = (now: number, seconds: number) => ({

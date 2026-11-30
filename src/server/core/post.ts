@@ -42,9 +42,9 @@ function postFallback(challenge?: Challenge) {
         );
       if (kick.mode === 'target')
         return gamePostFallback(
-          'Free Kick Target',
+          'Free Kick Bullseye',
           `Start with ${lives}. No keeper or wall: score through the ring as many times as you can.`,
-          'Play Target'
+          'Play Bullseye'
         );
       if (kick.mode === 'shrink')
         return gamePostFallback(
