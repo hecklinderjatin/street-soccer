@@ -1,5 +1,5 @@
 // Two real tournament clients against the real routes/rules with mock Redis.
-// Mouse swipes exercise release submission, automatic saving and local Continue.
+// Real swipes, live presence, the local Shoot button and Classic feedback.
 import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -64,7 +64,10 @@ try {
     ['alice', { width: 390, height: 844 }],
     ['bob', { width: 844, height: 390 }],
   ]) {
-    const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+    const page = await browser.newPage({
+      viewport,
+      reducedMotion: name === 'alice' ? 'no-preference' : 'reduce',
+    });
     // Each page represents a separate foreground phone, rather than two
     // tabs competing for visibility in one headless browser.
     await page.addInitScript(() => {
@@ -111,9 +114,24 @@ try {
     });
     await page.goto(`${base}/freekick-challenge.html?debug&player=${name}`);
     pages.push(page);
+    if (name === 'alice') {
+      await page
+        .getByRole('button', { name: 'Find match', exact: true })
+        .click();
+      await page
+        .locator('.tour-live-count')
+        .filter({ hasText: '1 player online' })
+        .waitFor();
+    }
   }
   const [alice, bob] = pages;
-  await alice.getByRole('button', { name: 'Find match', exact: true }).click();
+  await alice
+    .locator('.tour-live-count')
+    .filter({ hasText: '2 players online' })
+    .waitFor();
+  await alice.screenshot({
+    path: 'node_modules/.cache/tournament-live-count.png',
+  });
   await bob.getByRole('button', { name: 'Find match', exact: true }).click();
   for (const page of pages) {
     await page.waitForFunction(
@@ -132,6 +150,8 @@ try {
     requests.filter((r) => r.name === name && r.action === 'shot').length;
   async function shoot(page) {
     await kickGate(page).click();
+    const switchPosition = await page.locator('.fk-hud-side').boundingBox();
+    assert.ok(switchPosition);
     const points = await page.evaluate(() => {
       const scene = window.__game.scene.getScene('FreeKick');
       const box = scene.game.canvas.getBoundingClientRect();
@@ -150,7 +170,31 @@ try {
     await page.mouse.down();
     await page.mouse.move(points[1].x, points[1].y, { steps: 10 });
     await page.mouse.up();
-    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
+    const button = page.getByRole('button', { name: 'Shoot', exact: true });
+    await button.waitFor();
+    const position = await button.boundingBox();
+    assert.ok(
+      position && position.y + position.height <= switchPosition.y + 2,
+      'Shoot is above the usual Change side position'
+    );
+    assert.equal(
+      await page.getByRole('button').count(),
+      1,
+      'only Shoot remains'
+    );
+    const animation = await button.evaluate(
+      (element) => getComputedStyle(element).animationName
+    );
+    assert.equal(animation, page === alice ? 'fk-shoot-pulse' : 'none');
+    assert.equal(
+      await page.evaluate(
+        () => window.__game.scene.getScene('FreeKick').soundButton.visible
+      ),
+      false
+    );
+    await page.screenshot({
+      path: `node_modules/.cache/tournament-shoot-${page === alice ? 'portrait' : 'landscape'}.png`,
+    });
   }
   async function awaitReplay(page) {
     await waitState(
@@ -166,8 +210,17 @@ try {
       };
     });
   }
+  async function tapShoot(page) {
+    // The requested pulse continuously changes the button's bounds, so
+    // use a real mouse click at its center without waiting for it to stop.
+    const box = await page
+      .getByRole('button', { name: 'Shoot', exact: true })
+      .boundingBox();
+    assert.ok(box);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
 
-  // Continue before the save: no extra shot is submitted; no save Ready tap.
+  // Shoot before the save: no extra shot is submitted; no save Ready tap.
   await shoot(alice);
   await waitState(
     bob,
@@ -179,11 +232,40 @@ try {
     'the keeper receives the first shot before shooting'
   );
   assert.equal(await bob.locator('.fk-hud-gate[data-kind="save"]').count(), 0);
-  await alice.getByRole('button', { name: 'Continue', exact: true }).click();
+  await tapShoot(alice);
   await alice.locator('.fk-hud-gate[data-kind="wait"]').waitFor();
   const first = await awaitReplay(alice); // Bob stays central in this cycle.
   assert.deepEqual(first.strike, first.resolved.strike);
   assert.equal(first.dive, null);
+  await waitState(
+    alice,
+    () =>
+      window.__game.scene.getScene('FreeKick').penaltyCelebration.root.visible
+  );
+  const actualFeedback = await alice.evaluate(() => {
+    const s = window.__game.scene.getScene('FreeKick');
+    return {
+      headline: s.penaltyCelebration.headline,
+      outcome: s.play.outcome,
+      x: s.penaltyCelebration.root.x,
+      y: s.penaltyCelebration.root.y,
+      cx: s.scale.width / 2,
+      cy: s.scale.height / 2,
+    };
+  });
+  assert.equal(actualFeedback.x, actualFeedback.cx);
+  assert.equal(actualFeedback.y, actualFeedback.cy);
+  assert.match(
+    actualFeedback.headline,
+    actualFeedback.outcome === 'goal'
+      ? /^GO+AL!$/
+      : actualFeedback.outcome === 'saved'
+        ? /^SAVED+!$/
+        : /^MISSED!$/
+  );
+  await alice.screenshot({
+    path: 'node_modules/.cache/tournament-result-center.png',
+  });
   await kickGate(bob).waitFor();
   assert.ok(dropped && shotCount('alice') >= 2, 'lost acknowledgement retried');
   const firstScore = await alice.evaluate(
@@ -191,7 +273,7 @@ try {
   );
   assert.equal(firstScore.shots, 1, 'retry stored only one shot');
 
-  // The roles are now reversed. Hold Continue until the first player has
+  // The roles are now reversed. Hold Shoot until the first player has
   // finished defending, then watch that exact strike and dive together.
   await shoot(bob);
   await waitState(
@@ -228,7 +310,7 @@ try {
     false
   );
   const beforeContinue = shotCount('bob');
-  await bob.getByRole('button', { name: 'Continue', exact: true }).click();
+  await tapShoot(bob);
   const second = await awaitReplay(bob);
   assert.deepEqual(second.strike, second.resolved.strike);
   assert.ok(second.dive, 'the defender swipe is in the replay');
@@ -236,7 +318,7 @@ try {
   assert.equal(
     shotCount('bob'),
     beforeContinue,
-    'Continue never submits another shot'
+    'Shoot never submits another shot'
   );
   await kickGate(alice).waitFor();
   const scores = await Promise.all(
@@ -250,9 +332,50 @@ try {
     [scores[0].shots, scores[0].faced, scores[1].shots, scores[1].faced],
     [1, 1, 1, 1]
   );
+  // Exercise all three headline variants on the actual shared Classic
+  // component at each live game's size, without changing match outcomes.
+  for (const page of pages) {
+    const feedback = await page.evaluate(() => {
+      const s = window.__game.scene.getScene('FreeKick');
+      const teams = {
+        home: { name: 'You', jersey: 'pink', formation: '2-1-1' },
+        away: { name: 'Them', jersey: 'blue', formation: '2-1-1' },
+      };
+      return ['goal', 'saved', 'missed'].map((result) => {
+        s.penaltyCelebration.update(
+          {
+            active: true,
+            age: 0.8,
+            team: null,
+            tag: '',
+            kmh: 0,
+            personalBest: false,
+            result,
+          },
+          teams
+        );
+        return {
+          result,
+          text: s.penaltyCelebration.headline,
+          x: s.penaltyCelebration.root.x,
+          y: s.penaltyCelebration.root.y,
+          cx: s.scale.width / 2,
+          cy: s.scale.height / 2,
+        };
+      });
+    });
+    assert.deepEqual(
+      feedback.map((f) => f.text),
+      ['GOOOOAL!', 'SAVEDDDD!', 'MISSED!']
+    );
+    for (const f of feedback) {
+      assert.equal(f.x, f.cx);
+      assert.equal(f.y, f.cy);
+    }
+  }
   assert.deepEqual(errors, []);
   console.log(
-    'Tournament browser passed: two players, release delivery, automatic keeper, Continue before/after defence, exact shot/dive replay, lost-response retry and alternating roles at portrait/landscape sizes'
+    'Tournament browser passed: live count 1→2, pulsing Shoot-only button above Change side, reduced motion, immediate delivery, exact replay, retries, alternating roles, centered Classic goal/save/miss headlines at portrait/landscape sizes'
   );
 } catch (error) {
   for (const page of pages) {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { MATCH, VIEW } from '../../shared/tuning';
+import { FREE_KICK, MATCH, VIEW } from '../../shared/tuning';
 import type { Team, TeamSetup } from '../../shared/types';
 import { JERSEY_SWATCH, PAL, PX } from './palette';
 import { pixelText } from './pixelFont';
@@ -11,6 +11,7 @@ export type GoalCelebrationState = {
   tag: string;
   kmh: number;
   personalBest: boolean;
+  result?: 'goal' | 'saved' | 'missed'; // penalties reuse the Classic headline
 };
 
 // Screen-space celebration. No timers or tweens survive a restart: every
@@ -33,7 +34,10 @@ export class GoalCelebration {
     '(prefers-reduced-motion: reduce)'
   );
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly penalty = false
+  ) {
     this.root = scene.add
       .container(VIEW.width / 2, 150)
       .setDepth(5)
@@ -129,11 +133,20 @@ export class GoalCelebration {
       accent === JERSEY_SWATCH.black ? PAL.lightGray : accent
     );
     this.kicker.setText(
-      state.team ? `${teams[state.team].name} SCORES` : 'STREET SOCCER'
+      this.penalty
+        ? state.tag
+        : state.team
+          ? `${teams[state.team].name} SCORES`
+          : 'STREET SOCCER'
     );
 
     const extra = steady ? 3 : Math.floor(progress(age, 0.22, 0.7) * 3);
-    const text = `G${'O'.repeat(1 + extra)}AL!`;
+    const text =
+      state.result === 'saved'
+        ? `SAVE${'D'.repeat(1 + extra)}!`
+        : state.result === 'missed'
+          ? 'MISSED!'
+          : `G${'O'.repeat(1 + extra)}AL!`;
     for (const letter of this.letters) letter.setText(text);
     const hit = progress(age, 0, 0.25);
     const scale = steady
@@ -142,7 +155,11 @@ export class GoalCelebration {
         ? 0.65 + 0.47 * (hit / 0.65)
         : 1.12 - 0.12 * ((hit - 0.65) / 0.35);
     const shake = steady ? 0 : 5 * (1 - progress(age, 0.06, 0.4));
-    const exit = steady ? 0 : progress(age, 1.95, 2.55);
+    const exit = steady
+      ? 0
+      : this.penalty
+        ? progress(age, FREE_KICK.resultSec - 0.45, FREE_KICK.resultSec)
+        : progress(age, 1.95, 2.55);
     this.headlineLayer
       .setPosition(Math.sin(age * 105) * shake + exit * 65, -4 - exit * 22)
       .setAngle(steady ? 0 : -8 + Math.sin(age * 55) * shake * 0.5)
@@ -158,7 +175,13 @@ export class GoalCelebration {
         .setAlpha((0.72 - i * 0.1) * spread);
     }
     this.root.setPosition(VIEW.width / 2, 150).setScale(1);
-    const end = MATCH.goalHitStopSec + MATCH.celebrationSec;
+    if (this.penalty)
+      this.root
+        .setPosition(this.scene.scale.width / 2, this.scene.scale.height / 2)
+        .setScale(Math.min(1, (this.scene.scale.width - 48) / 1000));
+    const end = this.penalty
+      ? FREE_KICK.resultSec
+      : MATCH.goalHitStopSec + MATCH.celebrationSec;
     this.root.setAlpha(1 - progress(age, end - 0.25, end));
 
     const reveal = steady ? 1 : progress(age, 0.48, 0.72);

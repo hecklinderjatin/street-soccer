@@ -10,6 +10,7 @@ import { casualScreen } from '../ui/casualScreen';
 import { createFreeKickGame } from '../freekick/game';
 import { tournamentBoardList } from './board';
 import { TournamentLink, tournamentRequest } from './link';
+import { watchTournamentPlayers } from './presence';
 
 // The result card waits for the game to show the deciding kicks, but never
 // longer than this.
@@ -26,8 +27,22 @@ export function startTournament() {
   const me = context?.username ?? 'you';
   document.getElementById('boot-loading')?.remove();
   let screen: ReturnType<typeof casualScreen> | null = null;
+  let liveCount: HTMLElement | null = null;
+  let players: number | null = null;
+  const updateLiveCount = () => {
+    if (liveCount?.isConnected)
+      liveCount.textContent =
+        players === null
+          ? 'Live player count unavailable'
+          : `${players} ${players === 1 ? 'player' : 'players'} online`;
+  };
+  watchTournamentPlayers((count) => {
+    players = count;
+    updateLiveCount();
+  });
 
   const open = (title: string, subtitle: string, kind = '') => {
+    liveCount = null;
     screen?.destroy();
     screen = casualScreen(title, subtitle, false, { fitToViewport: true });
     screen.element.classList.add('tour-screen');
@@ -160,6 +175,10 @@ export function startTournament() {
             'search'
           );
           panel.append(el('div', 'tour-searching'));
+          liveCount = el('p', 'tour-live-count');
+          liveCount.setAttribute('role', 'status');
+          panel.append(liveCount);
+          updateLiveCount();
           line = note(panel, 'Waiting for an opponent...');
           actions(
             panel,

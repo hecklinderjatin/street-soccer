@@ -11,10 +11,10 @@ export type FreeKickHudFact = [label: string, value: string, gold?: boolean];
 export type ShootoutMark = 'goal' | 'miss' | null;
 export type FreeKickRole = 'shoot' | 'save';
 
-// Tournaments: Ready before shooting, Continue after submitting, a wait
+// Tournaments: Ready before shooting, Shoot after submitting, a wait
 // for the keeper when needed, and the label over the resolved replay.
 export type TourCard = {
-  kind: 'shoot' | 'continue' | 'wait' | 'replay';
+  kind: 'shoot' | 'preview' | 'wait' | 'replay';
   title: string;
   sub: string;
   seconds: number | null; // the turn's time left, when known
@@ -54,7 +54,7 @@ export function createFreeKickHud(
   host: HTMLElement,
   kits: { you: string; them: string },
   changeSide: () => void,
-  ready: () => void // the tournament Ready or Continue card was tapped
+  ready: () => void // Ready or the local Shoot/replay button was tapped
 ) {
   const root = document.createElement('div');
   root.className = 'fk-hud';
@@ -85,6 +85,7 @@ export function createFreeKickHud(
     </section>
     <div class="fk-hud-bottom">
       <p class="fk-hud-hint" role="status" aria-live="polite"></p>
+      <button type="button" class="fk-hud-shoot" hidden>Shoot</button>
       <button type="button" class="fk-hud-side" aria-label="Change side: take the kick from the other side of the ball">
         <svg aria-hidden="true" width="22" height="16" viewBox="0 0 11 8" shape-rendering="crispEdges" fill="currentColor"><path d="M2 0h1v1H2zM1 1h1v1H1zM0 2h9v1H0zM1 3h1v1H1zM2 4h1v1H2zM8 3h1v1H8zM9 4h1v1H9zM2 5h9v1H2zM9 6h1v1H9zM8 7h1v1H8z"/></svg>
         <span>Change side</span>
@@ -104,6 +105,7 @@ export function createFreeKickHud(
   const line = get('.fk-hud-line');
   const hint = get('.fk-hud-hint');
   const side = get('.fk-hud-side');
+  const shoot = get('.fk-hud-shoot');
   const edge = get('.fk-hud-edge');
   const gate = get('.fk-hud-gate');
   const gateTitle = get('.fk-hud-gate strong');
@@ -144,6 +146,21 @@ export function createFreeKickHud(
       !gate.classList.contains('is-tap')
     )
       return;
+    ready();
+  });
+  let shootTouchedAt = -Infinity;
+  shoot.addEventListener('pointerdown', (event) => {
+    event.stopPropagation();
+    if (event.pointerType === 'mouse') return;
+    shootTouchedAt = event.timeStamp;
+    ready();
+  });
+  shoot.addEventListener('touchstart', (event) => event.preventDefault(), {
+    passive: false,
+  });
+  shoot.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (event.timeStamp - shootTouchedAt < 600) return;
     ready();
   });
   host.append(root);
@@ -267,9 +284,12 @@ export function createFreeKickHud(
       }
 
       const tc = state.tourCard;
-      gate.hidden = !tc;
-      if (tc) {
-        const tap = tc.kind === 'shoot' || tc.kind === 'continue';
+      const preview = tc?.kind === 'preview';
+      root.toggleAttribute('data-shoot-only', preview);
+      shoot.hidden = !preview;
+      gate.hidden = !tc || preview;
+      if (tc && !preview) {
+        const tap = tc.kind === 'shoot';
         gate.classList.toggle('is-tap', tap);
         gate.dataset.kind = tc.kind;
         gate.tabIndex = tap ? 0 : -1;
@@ -278,26 +298,20 @@ export function createFreeKickHud(
         setText(
           gateTap,
           tap
-            ? tc.kind === 'continue'
-              ? 'Continue'
-              : `Tap to start${tc.seconds !== null ? ` · ${tc.seconds}s` : ''}`
+            ? `Tap to start${tc.seconds !== null ? ` · ${tc.seconds}s` : ''}`
             : ''
         );
         gateTap.hidden = !tap;
         gate.setAttribute(
           'aria-label',
-          tc.kind === 'continue'
-            ? 'Continue'
-            : tap
-              ? `${tc.title}. ${tc.sub}. Tap when ready.`
-              : tc.title
+          tap ? `${tc.title}. ${tc.sub}. Tap when ready.` : tc.title
         );
       }
 
       setText(hint, state.hint?.text ?? '');
       hint.hidden = !state.hint?.text;
       hint.classList.toggle('is-gold', state.hint?.gold === true);
-      side.hidden = !state.side;
+      side.hidden = !state.side || preview;
     },
     destroy() {
       root.remove();

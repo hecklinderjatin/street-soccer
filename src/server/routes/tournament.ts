@@ -16,6 +16,7 @@ import {
   leaveQueue,
   playMatch,
   tournamentLeaders,
+  tournamentPresence,
   waitFriendly,
 } from '../core/tournament';
 
@@ -41,6 +42,19 @@ tournamentApi.get('/board', async (c) => {
     );
   } catch {
     return c.json({ error: 'Leaderboard unavailable' }, 503);
+  }
+});
+
+tournamentApi.post('/presence', async (c) => {
+  try {
+    return c.json(
+      await tournamentPresence(
+        context.postId!,
+        (await reddit.getCurrentUsername()) ?? null
+      )
+    );
+  } catch {
+    return c.json({ error: 'Live player count unavailable' }, 503);
   }
 });
 

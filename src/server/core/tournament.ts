@@ -35,6 +35,21 @@ const countedKey = (post: string, id: string, user: string) =>
   `tour:${post}:counted:${id}:${user}`;
 const OPEN = 'tour:open'; // posts waiting for their winner, scored by end
 const friendKey = (post: string, code: string) => `tour:${post}:friend:${code}`;
+const presenceKey = (post: string) => `tour:${post}:presence`;
+
+// Presence is a short-lived heartbeat, not a cumulative visit count.
+// Sorted-set members deduplicate tabs; stale visitors are removed on reads.
+export async function tournamentPresence(
+  post: string,
+  username: string | null,
+  now = Date.now()
+) {
+  const key = presenceKey(post);
+  if (username) await redis.zAdd(key, { member: username, score: now });
+  await redis.zRemRangeByScore(key, 0, now - T.presenceSec * 1000);
+  await redis.expire(key, T.presenceSec * 2);
+  return { players: await redis.zCard(key) };
+}
 
 const expiry = (now: number, seconds: number) => ({
   expiration: new Date(now + seconds * 1000),

@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**Tournament UI follow-up (2026-12-01).** Replace the post-swipe Continue popup with a pulsing Shoot button above Change side's usual position; only that button remains at that step (including hiding sound, score and role readouts). It opens the local replay; swipe-end submission remains unchanged. Matchmaking shows recently active tournament players, including those searching or playing: a heartbeat every 3 s, deduplicated by account, stale after 15 s, with a short Redis expiry and an unavailable state on request failure. Classic's GoalCelebration component supplies centered GOOOAL/SAVEDDDD/MISSED headlines with the same comic animation, responsive fitting, result-duration fade and reduced-motion handling. Tournament rules/routes/presence expiry checks, two-player Chrome (live count 1→2, button placement/sole-control/pulse/reduced motion, immediate submission, replay data, retries and role reversal), types, lint, Free Kick panels, build and upload-entry guard pass. Portrait/landscape Shoot and portrait center-feedback screenshots inspected. Existing player celebration-frame warnings remain. No deployment or live Reddit/phone playtest.
+
 **Alternating tournament penalties (2026-12-01).** Replaces the simultaneous round flow below. One player sets up and swipes; swipe end submits the shot immediately and the opponent's save animation starts automatically. Continue is local UI only: it opens the resolved shot and keeper response, or waits until the response arrives. After the replay the roles reverse; replay timeouts prevent a stalled cycle. Rule/route checks cover role enforcement, stale/duplicate inputs, partial scores, sudden death, round limits, timeouts and friendlies. Two-browser-player checks cover real swipes, automatic saving, Continue before/after defence, exact replay data and lost-acknowledgement retry in portrait/landscape. Types, lint, Free Kick panels and production build/upload-entry guard pass. Existing compact-atlas celebration-frame warnings appear in the browser; shot/dive replay checks pass. No deployment or live Reddit playtest.
 
 **Custom game screen (2026-11-30).** Match posts' Custom button and Free Kick posts' Custom game button (it replaced Practice) open one screen (`ui/customScreen.ts`, state and configs in `shared/custom.ts`, saved under `street-soccer:custom:v1`). Tabs: Match (kits, shapes, AI level, length), Chaos (Power surge, Slippery street, Goal resize with a 50–150% strength, Slippery 100–150%; or Turndown, 5:00 cap; or Target; teams and level from Match), Free kick (Challenge: goals, lives, distance, wall gap, level; Infinity and Target: lives; Shrink: lives, level; Penalty: kicks each, level; kits from Match). The screen exists on the match page (`casual` entry, CasualScene) and the Free Kick page (`freekick-practice` entry); Play for the other page's game saves a launch request (`street-soccer:custom:launch`, 60 s) and opens that page, which starts it at once. Nothing on it ranks: custom matches keep `mode: 'casual'` (now allowed to carry `dailyMode` chaos, turndown or target), and Free kick runs set `freekickCustom`, which turns off records, saving, the board and score posts; their results offer Play again and Custom game. Not yet browser-tested.
@@ -937,6 +939,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Tournament UI follow-up (2026-12-01):** Shoot after the swipe is a local replay control. Live players means recently active tournament visitors, including search and matches, with short-lived presence and automatic expiry. Penalty outcomes reuse Classic's GoalCelebration component in a responsive center layout.
+
 - **Tournament turn flow (2026-12-01):** one shot/save/replay cycle at a time. Continue never sends the shot or starts the keeper; the shot is sent on swipe end. The server accepts input only from the active shooter/keeper and swaps roles after replay completion or its allowance expires.
 
 Friendly invites use a code, not a deep link: a Reddit post link can't carry match data into the app, so the invite text has the post link plus the code to enter. Leaderboard points reward finishing matches (1 for a finished loss, 0 for leaving); old records without points are read as wins × 3 + losses × 1.
@@ -1529,6 +1533,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Playtest the tournament Shoot-only step, live count and centered goal/save/miss headlines with two accounts on real phones/Reddit; existing player celebration-frame warnings still need artwork follow-up.
+
 - Playtest alternating tournament penalties on Reddit with two real phones; check swipe/save timing and Continue/wait/replay. Existing compact-atlas celebration-frame warnings need separate artwork follow-up.
 
 Play a real two-phone tournament and a friendly on Reddit: matchmaking VS card, Ready cards, codes and Copy invite, points on the board, and top-corner saves.
@@ -2075,6 +2081,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-12-01 — Tournament UI follow-up:** replace Continue popup with the pulsing Shoot-only replay button; add expiring account-deduplicated tournament presence and a live matchmaking count; reuse Classic's center-screen comic goal/save/miss effect. Rule/route/presence checks, two-player Chrome, types, lint, panels, build and upload-entry guard pass; screenshots inspected. No deployment.
 
 - **2026-12-01 — Alternating tournament penalties:** immediate swipe-end shot submission, automatic opponent save, local Continue/wait/replay, and roles swapping after each resolved kick. Rule/route and two-player Chrome checks, types, lint, panels, production build and upload-entry guard pass. Live Reddit/phone playtest remains; existing celebration-frame warnings noted above.
 

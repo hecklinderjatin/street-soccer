@@ -1245,6 +1245,8 @@ export const TOURNAMENT = {
   offlineSec: 30, // an opponent silent this long loses
   pollMs: 1000, // how often a phone checks the match
   waitPollMs: 400, // ...and while it has nothing to do but wait
+  presencePollMs: 3000, // refresh the tournament's live player count
+  presenceSec: 15, // a player without a recent heartbeat drops out of the count
   seenEverySec: 3, // how often a check is stored
   queueStaleSec: 6, // a waiting player silent this long has left the queue
   dailyMatches: 10, // ranked matches a day that count ...

@@ -46,6 +46,8 @@ export const redis = {
   hDel: async (k, fields) => { for (const f of fields) s.hashes.get(k)?.delete(f); bump(k); },
   zAdd: async (k, v) => { map(s.boards, k).set(v.member, v.score); bump(k); },
   zRem: async (k, members) => { for (const m of members) s.boards.get(k)?.delete(m); bump(k); },
+  zRemRangeByScore: async (k, min, max) => { let n = 0; for (const [member, score] of s.boards.get(k) ?? []) if (score >= min && score <= max) { s.boards.get(k).delete(member); n++; } bump(k); return n; },
+  zCard: async (k) => s.boards.get(k)?.size ?? 0,
   zRange: async (k) => [...(s.boards.get(k) ?? [])].map(([member, score]) => ({ member, score })),
   watch: async (...keys) => {
     const seen = keys.map((k) => s.versions.get(k) ?? 0);

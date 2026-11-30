@@ -219,6 +219,45 @@
   outline-offset: 2px;
 }
 
+/* After the swipe, only this local replay button remains, one button's
+   height above Change side's usual position. It never sends the shot. */
+.fk-hud-shoot {
+  min-width: 150px;
+  min-height: 52px;
+  margin-bottom: 52px;
+  padding: 8px 28px;
+  border: 2px solid #ffdf8a;
+  background: var(--gold);
+  box-shadow: 0 4px #9a6a12;
+  color: #231703;
+  font: inherit;
+  font-size: 28px;
+  text-transform: uppercase;
+  text-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: fk-shoot-pulse 1.1s ease-in-out infinite;
+}
+.fk-hud-shoot:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 5px;
+}
+.fk-hud[data-shoot-only] > :not(.fk-hud-bottom),
+.fk-hud[data-shoot-only] .fk-hud-hint {
+  visibility: hidden;
+}
+@keyframes fk-shoot-pulse {
+  50% {
+    transform: scale(1.07);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fk-hud-shoot {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fk-hud-kick {
     transition: none;

@@ -352,6 +352,14 @@
 }
 
 /* ---- The post card --------------------------------------------------------- */
+.tour-live-count {
+  margin: 0;
+  color: var(--gold);
+  font-size: 24px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .freekick-lobby[data-mode='tournament'] .post-actions > .tour-friendly {
   grid-column: 1 / -1;
 }

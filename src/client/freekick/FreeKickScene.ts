@@ -67,6 +67,7 @@ import { TextButton } from '../ui/TextButton';
 import { KickCamera } from './KickCamera';
 import { kickerFrame, runupShares } from './kickerFrames';
 import { ResultFx } from './resultFx';
+import { GoalCelebration } from '../ui/GoalCelebration';
 import {
   createFreeKickHud,
   type FreeKickHudFact,
@@ -296,6 +297,8 @@ export class FreeKickScene extends Phaser.Scene {
   private xgText!: Phaser.GameObjects.BitmapText;
   private hintText!: Phaser.GameObjects.BitmapText;
   private resultFx!: ResultFx;
+  private penaltyCelebration: GoalCelebration | null = null;
+  private penaltyTiming = '';
   private contactStyle!: Phaser.GameObjects.BitmapText;
   private powerLabel!: Phaser.GameObjects.BitmapText;
   private powerValue!: Phaser.GameObjects.BitmapText;
@@ -1198,13 +1201,13 @@ export class FreeKickScene extends Phaser.Scene {
           : scored && this.dive && this.dive.at > FK.penaltyLateSec
             ? 'DIVED TOO LATE'
             : '';
-    // The result shows on the HUD's turn badge (the game's own result
-    // title overlapped it), with the green or red edge flash below.
-    this.hud?.penaltyResult(
-      title,
-      timing || (this.practice ? 'Unlimited practice' : ''),
-      good
-    );
+    this.penaltyTiming = timing;
+    if (!this.tour)
+      this.hud?.penaltyResult(
+        title,
+        timing || (this.practice ? 'Unlimited practice' : ''),
+        good
+      );
     this.sfx(good ? 'goal-celebration' : 'goal-miss');
     this.hud?.flash(good);
     if (!this.reducedMotion.matches) this.cameras.main.shake(180, 0.004);
@@ -1576,6 +1579,26 @@ export class FreeKickScene extends Phaser.Scene {
       this.scale.height,
       this.reducedMotion.matches
     );
+    if (this.penaltyCelebration) {
+      const config = startingConfig();
+      this.penaltyCelebration.update(
+        {
+          active: this.phase === 'flight' && play?.outcome != null,
+          age: this.clock - this.outcomeAt,
+          team: null,
+          tag: this.penaltyTiming,
+          kmh: 0,
+          personalBest: false,
+          result:
+            play?.outcome === 'goal'
+              ? 'goal'
+              : play?.outcome === 'saved'
+                ? 'saved'
+                : 'missed',
+        },
+        { home: config.home, away: config.away }
+      );
+    }
   }
 
   // Waiting behind and left of the ball, the run-up, the follow-through,
@@ -1752,10 +1775,14 @@ export class FreeKickScene extends Phaser.Scene {
     const g = this.controls.clear();
     this.aimGuide.clear();
     const playing = this.overlay === null;
+    const previewButton =
+      this.tourPending !== null &&
+      this.phase === 'wait' &&
+      !this.tourContinue;
     const show = playing && this.phase === 'aim' && !this.editing;
     this.pauseButton.setVisible(playing && !this.playground && !this.tour);
     this.infoButton.setVisible(playing && !this.playground && !this.tour);
-    this.soundButton.setVisible(playing && !this.playground);
+    this.soundButton.setVisible(playing && !this.playground && !previewButton);
     const swiping = this.gesture?.mode === 'swipe';
     // (A tournament replay has no side to change.)
     this.sideButton.setVisible(
@@ -1778,6 +1805,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.hintText.setVisible(show && !swiping);
     if (!playing) return;
     if (this.tour && this.phase === 'wait') {
+      if (previewButton) return;
       this.swipeLabel
         .setVisible(true)
         .setTint(PAL.white)
@@ -1886,6 +1914,8 @@ export class FreeKickScene extends Phaser.Scene {
     ])
       readout.setAlpha(0);
     this.resultFx = new ResultFx(this, HUD + 5);
+    this.penaltyCelebration = this.tour ? new GoalCelebration(this, true) : null;
+    this.penaltyCelebration?.root.setDepth(HUD + 5);
     this.aimGuide = this.add.graphics().setDepth(HUD);
     this.controls = this.add.graphics().setDepth(HUD + 2);
     this.swipeTrail = this.add.graphics().setDepth(HUD + 4);
@@ -2329,7 +2359,7 @@ export class FreeKickScene extends Phaser.Scene {
     });
   }
 
-  // Continue only dismisses the local card; the swipe already sent the shot.
+  // Shoot only opens the local replay; the swipe already sent the shot.
   private tourReady() {
     if (this.tourPending !== null && this.phase === 'wait') {
       this.tourContinue = true;
@@ -2354,8 +2384,8 @@ export class FreeKickScene extends Phaser.Scene {
       };
     if (this.tourPending !== null && this.phase === 'wait')
       return {
-        kind: this.tourContinue ? 'wait' : 'continue',
-        title: this.tourContinue ? 'Waiting for the save' : 'Shot taken',
+        kind: this.tourContinue ? 'wait' : 'preview',
+        title: this.tourContinue ? 'Waiting for the save' : 'Shoot',
         sub: this.tourContinue
           ? this.tour?.offline
             ? 'Reconnecting…'

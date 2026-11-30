@@ -11,6 +11,35 @@ const start = Date.parse('2026-12-01T10:00:00Z');
 const config = { mode: 'penalty', endsAt: start + 7 * 86_400_000 };
 let now = start;
 
+// Live player counts deduplicate tabs, exclude stale heartbeats, and stay
+// scoped to the post. Looking up a count as a guest doesn't add a player.
+assert.deepEqual(await core.tournamentPresence('presence', null, start), {
+  players: 0,
+});
+assert.deepEqual(await core.tournamentPresence('presence', 'alice', start), {
+  players: 1,
+});
+assert.deepEqual(
+  await core.tournamentPresence('presence', 'alice', start + 1000),
+  { players: 1 }
+);
+assert.deepEqual(
+  await core.tournamentPresence('presence', 'bob', start + 2000),
+  { players: 2 }
+);
+assert.deepEqual(
+  await core.tournamentPresence('other-post', 'alice', start + 3000),
+  { players: 1 }
+);
+assert.deepEqual(
+  await core.tournamentPresence('presence', null, start + 16_000),
+  { players: 1 }
+);
+assert.deepEqual(
+  await core.tournamentPresence('presence', null, start + 17_000),
+  { players: 0 }
+);
+
 const find = (name) => core.findMatch(post, name, config, now);
 const act = (name, id, action) =>
   core.playMatch(post, name, id, action, config, now);
@@ -422,6 +451,17 @@ state.context.postData = {
 };
 state.name = null;
 assert.equal((await request({ action: 'find' }))[0], 401);
+state.name = 'mona';
+let presence = await api.request('/presence', { method: 'POST' });
+assert.equal(presence.status, 200);
+assert.deepEqual(await presence.json(), { players: 1 });
+state.name = null;
+presence = await api.request('/presence', { method: 'POST' });
+assert.deepEqual(
+  await presence.json(),
+  { players: 1 },
+  'guests do not inflate the count'
+);
 state.name = 'mona';
 assert.deepEqual(await request({ action: 'find' }), [
   200,
