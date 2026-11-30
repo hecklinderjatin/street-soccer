@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+Two penalty HUD mockups are available for review. [Sideline](docs/penalty-hud/sideline.png) centers the score and keeps the vertical power slider. [Bottom rail](docs/penalty-hud/bottom-rail.png) places the horizontal slider and shot contact below the court.
+
 Free Kick uses a compact, neon-yellow Match Details card with the current court, mode rules, and key stats. How to Play adapts its diagrams and tips to the kick. The pause menu uses the normal match layout, with New spot available in Practice.
 
 Chromium verified the court capture, both Target info pages, touch scrolling, keyboard focus, pause and restart in portrait and landscape. Challenge and Practice restart, Infinity replay and native Quit, and Free Kick Journeys also passed. The full Free Kick rules suite still fails its existing level-one power-band assertion.
@@ -931,6 +933,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+Keep the penalty HUD alternatives in `docs/penalty-hud` for review before selecting a layout for gameplay.
+
 Keep Free Kick info and pause inside the game view so the court remains visible. Reuse the normal match pause menu and use a capture of the current goal area in Match Details so it reflects the kick the player is about to take.
 
 Bundle Oxanium as one variable WOFF2 and use the shared display font token for neon-retro headings and primary actions. Use system sans-serif as the loading and character fallback.
@@ -1509,6 +1513,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+Choose a penalty HUD layout for implementation.
+
 Check the Free Kick briefing, guide and pause menu inside Reddit’s expanded mobile view.
 
 Check the mobile HUD, pause overlay and controls guide inside Reddit's expanded game view on a phone.
@@ -2041,6 +2047,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-30 — Added Sideline and Bottom rail penalty HUD mockups for design review.
 
 - 2026-11-30 — Applied the approved neon-retro design to Free Kick Match Details and How to Play, and brought the Free Kick pause menu in line with the normal match menu.
 
