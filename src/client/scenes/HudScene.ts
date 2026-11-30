@@ -2,7 +2,7 @@ import { tacticButton, paintTacticButton } from '../ui/TacticButton';
 import type { MatchTactic } from '../systems/ai';
 import { RampageFeedback, type RampageHudState } from '../ui/RampageFeedback';
 import { chaosRules } from '../../shared/chaos';
-import { buildMatchDetailsLayer } from '../ui/MatchDetailsPanel';
+import { createMatchBriefing } from '../ui/matchBriefing';
 import { currentPostType } from '../challenge';
 import {
   GoalCelebration,
@@ -13,13 +13,8 @@ import { playerName } from '../playerName';
 import { VIEW } from '../../shared/tuning';
 import type { Team, TeamSetup, MatchConfig } from '../../shared/types';
 import type { Controls } from '../systems/Controls';
-import {
-  actionForKey,
-  loadKeyBindings,
-  type KeyBindings,
-} from '../systems/keyBindings';
+import { actionForKey, loadKeyBindings } from '../systems/keyBindings';
 import { ActionButtons, type ButtonContext } from '../ui/ActionButtons';
-import { buildHelpLayer } from '../ui/HelpPanel';
 import { Joystick } from '../ui/Joystick';
 import { KeyBindingsPanel } from '../ui/KeyBindingsPanel';
 import { Minimap, type MinimapState } from '../ui/Minimap';
@@ -81,12 +76,9 @@ export class HudScene extends Phaser.Scene {
   private pauseLayer!: Phaser.GameObjects.Container;
   private keyPanel: KeyBindingsPanel | null = null;
   private desktop = false;
-  private refreshHelpKeys!: (bindings: Readonly<KeyBindings>) => void;
+  private briefing!: ReturnType<typeof createMatchBriefing>;
   private introPending = false;
-  private detailsLayer!: Phaser.GameObjects.Container;
-  private setDetailsStartLabel!: (text: string) => void;
   private keysReturn: 'pause' | 'details' = 'pause'; // where the key panel's BACK goes
-  private helpLayer!: Phaser.GameObjects.Container; // how to play (the i button)
 
   constructor() {
     super('Hud');
@@ -262,29 +254,24 @@ export class HudScene extends Phaser.Scene {
     };
     drawSound();
     this.pauseLayer = this.buildPauseLayer().setVisible(false);
-    const help = buildHelpLayer(this, () => this.setOverlay(null), {
-      tactic: () => this.tactic,
-      label: 'PLAY MATCH',
-      back: () => this.setOverlay('details'),
-      desktop: this.desktop,
-    });
-    this.helpLayer = help.layer.setVisible(false);
-    this.refreshHelpKeys = help.refreshKeys;
-    const details = buildMatchDetailsLayer(
-      this,
+    this.briefing = createMatchBriefing(
+      this.game.canvas.parentElement!,
       this.hud.config,
       currentPostType(),
       {
-        // Straight into the match, skipping the how-to-play page.
         start: () => this.setOverlay(null, true),
         next: () => this.setOverlay('help'),
+        back: () => this.setOverlay('details'),
+        play: () => this.setOverlay(null),
+        tactic: (mode) => this.selectTactic(mode, true),
         ...(this.desktop
-          ? { controls: () => this.openKeyBindings('details') }
+          ? { keys: () => this.openKeyBindings('details') }
           : {}),
       }
     );
-    this.detailsLayer = details.layer.setVisible(false);
-    this.setDetailsStartLabel = details.setStartLabel;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () =>
+      this.briefing.root.remove()
+    );
     this.listenForKeys(toggleSound);
     // First entry stays paused for match details, then how to play;
     // once per page load.
@@ -409,8 +396,7 @@ export class HudScene extends Phaser.Scene {
     return (
       this.keyPanel?.layer.visible ||
       this.pauseLayer.visible ||
-      this.detailsLayer.visible ||
-      this.helpLayer.visible
+      !this.briefing.root.hidden
     );
   }
 
@@ -427,8 +413,8 @@ export class HudScene extends Phaser.Scene {
     this.hud.onInputCancel();
   }
 
-  private selectTactic(mode: MatchTactic) {
-    if (this.overlayOpen() || mode === this.tactic) return;
+  private selectTactic(mode: MatchTactic, fromBriefing = false) {
+    if ((!fromBriefing && this.overlayOpen()) || mode === this.tactic) return;
     this.tactic = mode;
     this.hud.onTactic(mode);
     for (const entry of this.tacticButtons) {
@@ -459,6 +445,14 @@ export class HudScene extends Phaser.Scene {
         event.preventDefault();
         return;
       }
+      if (
+        !this.briefing.root.hidden &&
+        (event.code === 'Tab' ||
+          (event.target instanceof HTMLButtonElement &&
+            this.briefing.root.contains(event.target) &&
+            (event.code === 'Enter' || event.code === 'Space')))
+      )
+        return;
       const tactic =
         event.code === 'Digit8'
           ? 'defend'
@@ -477,7 +471,7 @@ export class HudScene extends Phaser.Scene {
         if (
           !event.repeat &&
           event.code === 'Enter' &&
-          (this.detailsLayer.visible || this.helpLayer.visible)
+          !this.briefing.root.hidden
         ) {
           event.preventDefault();
           this.advanceInfo();
@@ -523,8 +517,8 @@ export class HudScene extends Phaser.Scene {
 
   // Advance the two-page briefing without resuming between its pages.
   private advanceInfo() {
-    if (this.detailsLayer.visible) this.setOverlay('help');
-    else if (this.helpLayer.visible) this.setOverlay(null);
+    if (!this.briefing.details.hidden) this.setOverlay('help');
+    else if (!this.briefing.help.hidden) this.setOverlay(null);
     else this.setOverlay('details');
   }
 
@@ -547,7 +541,7 @@ export class HudScene extends Phaser.Scene {
     if (
       which === null &&
       this.introPending &&
-      !this.helpLayer.visible &&
+      this.briefing.help.hidden &&
       !skipIntro
     )
       which = 'help';
@@ -555,12 +549,15 @@ export class HudScene extends Phaser.Scene {
       if (this.introPending) this.hud.onMatchStart();
       this.introPending = false;
     }
-    if (which === 'details')
-      this.setDetailsStartLabel(this.introPending ? 'START GAME' : 'RESUME');
-    this.detailsLayer.setVisible(which === 'details');
+    const briefingPage = which === 'details' || which === 'help' ? which : null;
+    this.briefing.show(
+      briefingPage,
+      this.introPending,
+      this.hud.controls.keyBindings,
+      this.tactic
+    );
+    this.cameras.main.setVisible(briefingPage === null);
     this.pauseLayer.setVisible(which === 'pause');
-    this.helpLayer.setVisible(which === 'help');
-    if (which === 'help') this.refreshHelpKeys(this.hud.controls.keyBindings);
     this.keyPanel?.setVisible(which === 'keys');
     const paused = which !== null;
     this.showTactics(!paused);

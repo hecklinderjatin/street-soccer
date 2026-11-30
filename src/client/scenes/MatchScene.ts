@@ -642,7 +642,17 @@ export class MatchScene extends Phaser.Scene {
       teams: { home: this.config.home, away: this.config.away },
       debugInfo: () => this.debugInfo(),
     };
-    if (!this.demo) this.scene.launch('Hud', hud);
+    if (!this.demo) {
+      // Paint the kickoff positions before the HUD pauses the match for the briefing.
+      if (this.registry.get('helpAtStart') === true) {
+        this.court.update(this.projector, this.time.now / 1000);
+        if (this.target) this.targetMark?.draw(this.projector, this.target);
+        for (const player of this.everyone)
+          player.render(this.projector, this.time.now / 1000, this.simTime);
+        this.ball.render(this.projector, 0);
+      }
+      this.scene.launch('Hud', hud);
+    }
 
     // Don't replay the paused time as a burst of steps.
     const onResume = () => this.fixed.reset();

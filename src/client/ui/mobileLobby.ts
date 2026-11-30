@@ -15,6 +15,7 @@ import { DIFFICULTY_LABEL, type MatchConfig } from '../../shared/types';
 import { chaosLabel } from '../../shared/chaos';
 import {
   gamesPlayed,
+  postLeaderboardRow,
   previewBrand,
   setGamesPlayed,
   titleCase,
@@ -34,6 +35,7 @@ export function createMobileLobby(
   const element = document.createElement('section');
   element.id = 'mobile-lobby';
   element.className = 'post-preview';
+  element.dataset.postType = type;
   element.innerHTML = `
     <div class="preview-stage" aria-label="Live AI match preview"></div>
     ${previewBrand}
@@ -102,7 +104,7 @@ export function createMobileLobby(
   const more = get('.mobile-more');
   more.hidden = casual;
   more.textContent =
-    (race ? 'Fastest clears' : target ? 'Most hits' : '7-day top 3') + ' ↗';
+    (race ? 'Fastest clears' : target ? 'Most hits' : '7-day top 3') + ' ›';
   const modal = get('.mobile-board-modal');
   const dialog = leaderboardDialog(modal, more, get('.mobile-board-close'));
   get('.mobile-play').addEventListener('click', onPlay);
@@ -110,16 +112,12 @@ export function createMobileLobby(
   const row = (
     leader:
       DailyLeadersResponse['top'][number] | SpeedLeadersResponse['top'][number]
-  ) => {
-    const li = document.createElement('li');
-    const name = document.createElement('span');
-    name.textContent = `${leader.rank}. ${leader.username}`;
-    const score = document.createElement('strong');
-    score.textContent =
-      'kmh' in leader ? `${leader.kmh} km/h` : resultLabel(leader);
-    li.append(name, score);
-    return li;
-  };
+  ) =>
+    postLeaderboardRow(
+      leader.rank,
+      leader.username,
+      'kmh' in leader ? `${leader.kmh} km/h` : resultLabel(leader)
+    );
   let boardRequest = 0;
   let resizeBoard: (() => void) | undefined;
   return {

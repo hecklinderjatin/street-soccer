@@ -104,59 +104,19 @@ async function pageFor(viewport, postData) {
 }
 
 async function finishBriefing(page) {
-  await page.waitForFunction(
-    () => window.__game.scene.getScene('Hud').detailsLayer.visible
-  );
-  // Startup Escape advances to controls rather than skipping both pages.
+  await page.getByRole('dialog', { name: 'Match details' }).waitFor();
   await page.keyboard.press('Escape');
-  await page.waitForFunction(
-    () => window.__game.scene.getScene('Hud').helpLayer.visible
-  );
-  assert.equal(
-    await page.evaluate(() => window.__game.scene.isPaused('Match')),
-    true
-  );
-  await page.evaluate(() => {
-    const h = window.__game.scene.getScene('Hud');
-    const back = h.helpLayer.list.find(
-      (item) => item.x === 430 && item.y === 660
-    );
-    back.emit('pointerdown');
-    back.emit('pointerup');
-  });
-  await page.waitForFunction(
-    () => window.__game.scene.getScene('Hud').detailsLayer.visible
-  );
-  const clock = await page.evaluate(
-    () => window.__game.scene.getScene('Match').flow.clock
-  );
-  await page.evaluate(() => {
-    const h = window.__game.scene.getScene('Hud');
-    const next = h.detailsLayer.list.find(
-      (item) => item.x === 640 && item.y === 647
-    );
-    next.emit('pointerdown');
-    next.emit('pointerup');
-  });
-  await page.waitForFunction(
-    () => window.__game.scene.getScene('Hud').helpLayer.visible
-  );
-  assert.equal(
-    await page.evaluate(() => window.__game.scene.isPaused('Match')),
-    true
-  );
-  assert.equal(
-    await page.evaluate(() => window.__game.scene.getScene('Match').flow.clock),
-    clock
-  );
-  await page.evaluate(() => {
-    const h = window.__game.scene.getScene('Hud');
-    const play = h.helpLayer.list.find(
-      (item) => item.x === 800 && item.y === 660
-    );
-    play.emit('pointerdown');
-    play.emit('pointerup');
-  });
+  await page.getByRole('button', { name: '← Back' }).click();
+  const clock = await page.evaluate(() => window.__game.scene.getScene('Match').flow.clock);
+  await page.getByRole('button', { name: 'View controls →' }).click();
+  for (const name of ['Without the ball', 'Goalkeeper', 'With the ball']) {
+    const tab = page.getByRole('button', { name, exact: true });
+    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'), 'true');
+  }
+  assert.equal(await page.evaluate(() => window.__game.scene.isPaused('Match')), true);
+  assert.equal(await page.evaluate(() => window.__game.scene.getScene('Match').flow.clock), clock);
+  await page.getByRole('button', { name: 'Play match', exact: true }).click();
   await waitForMatch(page);
 }
 

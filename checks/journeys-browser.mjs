@@ -87,21 +87,14 @@ try {
       events.length = 0; // next navigation is a fresh expanded page
     }
     await page.goto(new URL('index.html?debug', base).href);
-    await page.waitForFunction(
-      () => window.__game?.scene.getScene('Hud')?.detailsLayer?.visible,
-      null,
-      { timeout: 60000 }
-    );
+    await page.getByRole('dialog', {name: 'Match details'}).waitFor();
     assert.equal(
       events.filter((v) => v.path.endsWith('/start')).length,
       0,
       'briefing is not a journey start'
     );
-    await page.mouse.click(640, 647); // NEXT
-    await page.waitForFunction(
-      () => window.__game.scene.getScene('Hud').helpLayer.visible
-    );
-    await page.mouse.move(800, 660);
+    await page.getByRole('button', {name: 'View controls →'}).click();
+    await page.getByRole('button', {name: 'Play match'}).hover();
     await page.mouse.down();
     assert.equal(
       events.filter((v) => v.path.endsWith('/start')).length,
@@ -167,7 +160,7 @@ try {
     );
     await page.waitForFunction(() => window.__game.scene.isPaused('Match'));
     await page.waitForTimeout(100); // allow Phaser to refresh visible hit areas
-    await page.mouse.click(640, 470); // QUIT
+    await page.mouse.click(640, 560); // Desktop QUIT
     await page.waitForFunction(() => window.__game.scene.isActive('Menu'));
     await page.waitForTimeout(100);
     if (!enabled) assert.deepEqual(events, []);

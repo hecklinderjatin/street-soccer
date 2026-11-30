@@ -8,7 +8,9 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
-Post previews use a cream wordmark and teal Play action over the live court. Mode settings occupy a single wrapping line. The feed leaderboard uses a charcoal panel with an underlined active tab. Chromium verified live canvases and controls on Penalty, Playground and Turndown at 320×400, 390×500 and 844×390, and leaderboard keyboard navigation on Classic, Daily and Free Kick.
+Match Details and How to Play use the same neon-yellow palette and pixel headings as the post cards. The opening lineup is visible behind the paused briefing. The guide uses the current keyboard bindings on desktop. Chromium checks covered portrait rotation, landscape touch, desktop keyboard navigation, Daily Target, tactics, kickoff and mid-match resume. Types, lint, the production build and Daily rules checks passed.
+
+Post previews use Pixelify Sans, neon-yellow Play buttons and subtle scanlines over the live court. The feed leaderboard uses a charcoal panel with yellow scores and an underlined active tab. Mode settings occupy a single wrapping line.
 
 Daily Target players move 20% faster and shoot with 50% more launch speed and lift.
 
@@ -913,7 +915,9 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
-Keep the feed overlay compact by omitting descriptions and opening rankings on demand.
+Mount both briefing pages inside the rotated game box so their native controls follow the court orientation. Share the neon palette and display font with the post cards.
+
+Keep the feed overlay compact by omitting descriptions and opening rankings on demand. Bundle the display font with the client so the post can load it from the same origin.
 
 Use the Daily Target match rules for both multipliers so the playable challenge and its preview share the same physics.
 
@@ -1481,7 +1485,9 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
-Check the updated feed cards in the Reddit mobile client.
+Check the neon briefing and controls guide on a physical phone inside Reddit.
+
+Check the neon feed cards and leaderboard legibility in the Reddit mobile client.
 
 Playtest Daily Target on a phone to check shot timing against the smaller targets.
 
@@ -2003,6 +2009,12 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-30 — Applied the neon-retro theme to Match Details and How to Play and rendered the lineup before the briefing pauses kickoff.
+
+- 2026-11-30 — Applied the minimal neon-retro theme to live post cards and their leaderboards.
+
+- 2026-11-30 — Redesigned match details and How to play with a centred starting score, situation tabs and tactic selection.
 
 - 2026-11-29 — Applied the minimal live-court overlay to match, Free Kick, Playground and Tournament previews.
 

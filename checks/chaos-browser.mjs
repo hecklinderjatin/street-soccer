@@ -47,12 +47,9 @@ const briefing = async (page) => {
     { timeout: 60000 }
   );
   if (
-    await page.evaluate(
-      () => window.__game.scene.getScene('Hud').detailsLayer.visible
-    )
+    await page.getByRole('dialog', {name: 'Match details'}).isVisible()
   ) {
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    await page.getByRole('button', { name: 'Start game' }).click();
   }
   await page.waitForFunction(() => !window.__game.scene.isPaused('Match'));
 };

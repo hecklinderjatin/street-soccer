@@ -5,6 +5,7 @@ import {
 import { pixelLabel } from '../ui/pixelLabel';
 import { boardPageSize } from '../ui/boardPageSize';
 import { leaderboardDialog } from '../ui/leaderboardDialog';
+import { postLeaderboardRow } from '../ui/postPreview';
 import { freeKickChallenge } from '../challenge';
 import { endlessFreeKick } from '../../shared/freeKickChallenge';
 import { penaltyScoreLabel } from '../../shared/penalty';
@@ -96,7 +97,7 @@ export function freeKickFeedBoard() {
   const ranking = document.createElement('button');
   ranking.type = 'button';
   ranking.className = 'mobile-more';
-  ranking.textContent = playground() ? 'Fastest finishes ↗' : '7-day top 3 ↗';
+  ranking.textContent = playground() ? 'Fastest finishes ›' : '7-day top 3 ›';
   const modal = document.createElement('div');
   modal.className = 'mobile-board-modal';
   modal.hidden = true;
@@ -110,7 +111,8 @@ export function freeKickFeedBoard() {
     return node;
   };
   const more = ranking;
-  get(modal, '.mobile-board-sheet header > strong').textContent = '7-day leaderboard';
+  get(modal, '.mobile-board-sheet header > strong').textContent =
+    '7-day leaderboard';
   const rows = get(modal, '.mobile-board-rows');
   const status = get(modal, '.mobile-board-status');
   const prev = get<HTMLButtonElement>(modal, '.mobile-board-prev');
@@ -129,16 +131,6 @@ export function freeKickFeedBoard() {
   });
   get(modal, '.mobile-board-sheet header').after(category.group);
 
-  const row = (rank: number, name: string, text: string) => {
-    const li = document.createElement('li');
-    const who = document.createElement('span');
-    who.textContent = `${rank}. ${name}`;
-    const score = document.createElement('strong');
-    score.textContent = text;
-    li.append(who, score);
-    return li;
-  };
-
   function drawSheet() {
     category.select(kind);
     rows.replaceChildren();
@@ -150,7 +142,9 @@ export function freeKickFeedBoard() {
     const size = boardPageSize();
     offset = Math.floor(offset / size) * size;
     for (const leader of board.top.slice(offset, offset + size))
-      rows.append(row(leader.rank, leader.username, value(kind, leader.value)));
+      rows.append(
+        postLeaderboardRow(leader.rank, leader.username, value(kind, leader.value))
+      );
     status.textContent = !board.top.length
       ? penalty()
         ? 'No wins yet. Win the first!'
