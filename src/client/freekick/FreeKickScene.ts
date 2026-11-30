@@ -470,7 +470,7 @@ export class FreeKickScene extends Phaser.Scene {
       this.music?.destroy();
       this.music = null;
       this.resultScreen?.destroy();
-      this.infoMenu?.root.remove();
+      this.infoMenu?.destroy();
       this.pauseMenu?.root.remove();
       this.practicePanel?.remove();
       this.hud?.destroy();

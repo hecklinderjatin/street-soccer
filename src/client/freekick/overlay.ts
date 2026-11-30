@@ -261,6 +261,23 @@ export function createFreeKickInfo(
     ? `To report a problem, message the mods of r/${context.subredditName}.`
     : 'To report a problem, message the mods of this subreddit.';
   host.append(root);
+  const fit = () => {
+    if (root.hidden) return;
+    const height = panel.offsetHeight;
+    if (!height) return;
+    const { paddingTop, paddingBottom } = getComputedStyle(root);
+    const available = Math.max(
+      0,
+      root.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
+    );
+    panel.style.setProperty(
+      '--fk-info-scale',
+      String(Math.min(1, available / height))
+    );
+  };
+  const resize = new ResizeObserver(fit);
+  resize.observe(root);
+  resize.observe(panel);
 
   function updateGuide(state: InfoState) {
     const {
@@ -344,6 +361,10 @@ export function createFreeKickInfo(
     hide() {
       root.hidden = true;
     },
+    destroy() {
+      resize.disconnect();
+      root.remove();
+    },
     setArtwork(source: string) {
       artwork.hidden = !source;
       if (source) artwork.src = source;
@@ -405,7 +426,7 @@ export function createFreeKickInfo(
       detailsPage.hidden = !first;
       helpPage.hidden = first;
       root.hidden = false;
-      panel.scrollTop = 0;
+      fit();
       (first ? start : back).focus({ preventScroll: true });
     },
   };

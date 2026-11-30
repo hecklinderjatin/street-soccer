@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**Free Kick info layout (2026-11-30).** Match Details and How to Play fit without scrolling. The guide uses two columns in short landscape views, and both pages fit the available height as the viewport or content changes. Chromium verified both pages at 320×480, 844×390, and 390×600, with Data and support expanded and collapsed. The broader browser check stopped at the results-screen Join assertion.
+
 **Tournament guide and Practice Bot (2026-11-30).** The tournament HUD opens Match Details and How to Play from its i button. Find Match can start an unranked bot shootout immediately while the same search keeps running. A pairing stops practice and opens Match Found. The live pitch loads behind the Ready prompt and both players must confirm before PvP starts. Two Chromium clients verified a bot shot, continued search, the single pitch and HUD after handoff, both Ready taps and an active turn timer in the guide. Types, lint, the tournament rules and routes, Free Kick panels and the production build pass. The broader Chromium run timed out waiting for the first live save animation to finish.
 
 **No overall daily tournament cap (2026-12-01).** Remove the 10-counted-matches-per-day limit. Only the first five ranked matches against each opponent per UTC day count; matches against other opponents remain eligible without an overall limit. Existing per-opponent logs and daily reset remain compatible. Update lobby/results copy to describe the rule. Tournament integration checks verify 11 counted matches across several opponents, exclusion of a sixth match against one player, continued counting against another, and the next-day reset. Types, targeted lint, build, upload-entry guard and diff checks pass. No deployment.
@@ -953,6 +955,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Free Kick info layout:** use two guide columns in short landscape views and scale the complete panel only when its natural height exceeds the play area. This keeps the controls and action buttons visible together.
+
 - **Tournament practice and help:** reuse the local penalty shootout for Practice Bot and the Free Kick info pages for tournament help. The live turn and replay timers keep running during help. Destroy the bot game before starting the PvP game so they share the pitch and input listeners safely.
 
 - **Tournament counting (2026-12-01):** remove the aggregate daily cap entirely and retain five counted matches per opponent per UTC day. Keep aggregate `played` in stored daily logs for compatibility; it no longer determines eligibility.
@@ -1561,6 +1565,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Check the scroll-free Free Kick guide in the Reddit mobile view in portrait and landscape.
+
 - Playtest the Practice Bot to Ready handoff and the tournament guide with two Reddit accounts on phones.
 
 - Confirm the uncapped tournament count with more than ten games across multiple opponents on the next live playtest.
@@ -2123,6 +2129,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-11-30 — Fit Free Kick info without scrolling:** adapt the rules and controls layout to the available play area, including when Data and support is open.
 
 - **2026-11-30 — Add tournament help and Practice Bot:** access the guide from the HUD, play an unranked shootout during Find Match, then confirm Ready when a PvP opponent is found.
 

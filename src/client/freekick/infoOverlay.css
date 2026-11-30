@@ -9,11 +9,8 @@
 }
 
 .match-menu.fk-info-overlay {
-  grid-template-rows: auto;
-  /* No scrolling box inside the panel: it is laid out to fit. Only a screen
-     too short for it scrolls, as a whole. */
-  place-items: safe center;
-  overflow-y: auto;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
 }
 
 .fk-info-panel {
@@ -29,6 +26,7 @@
   box-shadow: 4px 4px #0008;
   color: #f5f7ed;
   font: 400 16px/1.25 var(--arcade-display);
+  transform: scale(var(--fk-info-scale, 1));
 }
 
 .fk-info-header,
@@ -445,6 +443,30 @@
   }
 
   .fk-info-step {
-    padding-block: 8px;
+    padding-block: 5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .fk-info-panel:has([data-help]:not([hidden])) {
+    width: min(100%, 660px);
+  }
+
+  .fk-info-guide {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+
+  .fk-info-guide [data-extra-steps] {
+    display: contents;
+  }
+
+  .fk-info-guide .fk-info-step {
+    border-top: 2px solid var(--fk-line);
+  }
+
+  .fk-info-support {
+    grid-column: 1 / -1;
   }
 }

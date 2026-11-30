@@ -145,24 +145,46 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(base + '/freekick-challenge.html?debug');
   await ready();
+  const details = page.getByRole('dialog', { name: 'Match details' });
   await page.getByRole('button', { name: 'How to play', exact: true }).click();
   const help = page.getByRole('dialog', { name: 'How to play' });
   assert.ok((await help.locator('.fk-info-step').count()) >= 5);
+  async function assertFits(dialog) {
+    const layout = await dialog.evaluate(async (overlay) => {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      );
+      const panel = overlay.querySelector('.fk-info-panel');
+      const viewport = overlay.getBoundingClientRect();
+      const card = panel.getBoundingClientRect();
+      overlay.scrollTop = 24;
+      return {
+        fits:
+          card.left >= viewport.left - 1 &&
+          card.right <= viewport.right + 1 &&
+          card.top >= viewport.top - 1 &&
+          card.bottom <= viewport.bottom + 1,
+        scroll: overlay.scrollTop,
+      };
+    });
+    assert.deepEqual(layout, { fits: true, scroll: 0 });
+  }
+  const support = help.getByText('Data and support', { exact: true });
   for (const [width, height] of [
     [320, 480],
     [844, 390],
     [390, 600],
   ]) {
     await page.setViewportSize({ width, height });
-    const panel = await help.boundingBox();
-    const play = await help
-      .getByRole('button', { name: 'Play', exact: true })
-      .boundingBox();
-    assert.ok(panel.x >= 0 && panel.y >= 0);
-    assert.ok(
-      panel.x + panel.width <= width && panel.y + panel.height <= height
-    );
-    assert.ok(play.y + play.height <= height);
+    await assertFits(help);
+    await support.click();
+    await assertFits(help);
+    await support.click();
+    await help.getByRole('button', { name: 'Back', exact: true }).click();
+    await assertFits(details);
+    await details
+      .getByRole('button', { name: 'How to play', exact: true })
+      .click();
   }
   await page.screenshot({ path: '/tmp/freekick-help-polished.png' });
   await page.evaluate(() => {
