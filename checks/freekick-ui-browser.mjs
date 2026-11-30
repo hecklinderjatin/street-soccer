@@ -46,7 +46,8 @@ export const canRunAsUser=async e=>{if(!e.isTrusted)throw Error('Consent require
 export const requestExpandedMode=(event,entry)=>{if(!event.isTrusted||event.type!=='click')throw Error('Practice requires native click');window.__expandedEntry=entry;};
 export const exitExpandedMode=event=>{if(!event.isTrusted||event.type!=='click')throw Error('Quit requires native click');window.__exited=true;};
 export const showForm=async form=>{(window.__forms??=[]).push(form);return {action:window.__cancel?'CANCELED':'SUBMITTED',values:{comment:'Great run',includeStats:true}};};
-export const showToast=value=>{window.__toast=value;};`
+export const showToast=value=>{window.__toast=value;};
+export const navigateTo=url=>{window.__openedUrl=url;};`
 );
 const server = await createServer({
   configFile: false,
@@ -280,9 +281,9 @@ try {
       );
       return { outcome, score };
     });
-    assert.ok(hero.outcome.right < hero.score.left);
-    assert.ok(hero.outcome.top < hero.score.bottom);
-    assert.ok(hero.score.top < hero.outcome.bottom);
+    assert.ok(hero.score.bottom <= hero.outcome.top);
+    assert.ok(hero.outcome.left <= hero.score.right);
+    assert.ok(hero.score.left <= hero.outcome.right);
     assert.equal(buttons.length, 5);
     assert.ok(
       buttons.every(
@@ -312,10 +313,11 @@ try {
       );
     assert.equal(buttons[0].top, buttons[1].top);
     assert.equal(buttons[2].top, buttons[3].top);
-    assert.equal(buttons[3].top, buttons[4].top);
     assert.ok(buttons[0].top < buttons[2].top);
-    assert.ok(buttons[0].width > buttons[2].width);
-    assert.ok(buttons[1].width > buttons[3].width);
+    assert.ok(buttons[3].top < buttons[4].top);
+    assert.equal(buttons[0].width, buttons[2].width);
+    assert.equal(buttons[1].width, buttons[3].width);
+    assert.ok(buttons[4].width > buttons[0].width + buttons[1].width);
     assert.equal(
       await page.getByRole('link', { name: 'EXIT', exact: true }).count(),
       0

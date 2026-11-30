@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+Match and Free Kick results use the neon-retro palette. Match actions form two rows of two. Free Kick pairs replay with score sharing and Practice with Create, then gives Join a full row when available.
+
 Match Details and How to Play use the same neon-yellow palette and pixel headings as the post cards. The opening lineup is visible behind the paused briefing. The guide uses the current keyboard bindings on desktop. Chromium checks covered portrait rotation, landscape touch, desktop keyboard navigation, Daily Target, tactics, kickoff and mid-match resume. Types, lint, the production build and Daily rules checks passed.
 
 Post previews use Pixelify Sans, neon-yellow Play buttons and subtle scanlines over the live court. The feed leaderboard uses a charcoal panel with yellow scores and an underlined active tab. Mode settings occupy a single wrapping line.
@@ -915,6 +917,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+Keep results actions at two columns across portrait and landscape. Reuse the game’s score and leaderboard data and the existing community join flow.
+
 Mount both briefing pages inside the rotated game box so their native controls follow the court orientation. Share the neon palette and display font with the post cards.
 
 Keep the feed overlay compact by omitting descriptions and opening rankings on demand. Bundle the display font with the client so the post can load it from the same origin.
@@ -1485,6 +1489,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+Review the neon results cards in the Reddit mobile client.
+
 Check the neon briefing and controls guide on a physical phone inside Reddit.
 
 Check the neon feed cards and leaderboard legibility in the Reddit mobile client.
@@ -2009,6 +2015,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-30 — Applied neon-retro styling to match and Free Kick results and updated their action grids.
 
 - 2026-11-30 — Applied the neon-retro theme to Match Details and How to Play and rendered the lineup before the briefing pauses kickoff.
 

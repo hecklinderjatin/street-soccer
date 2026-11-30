@@ -18,7 +18,7 @@ import { POST_TYPE_LABEL, type PostType } from '../../shared/postType';
 import { casualScreen } from './casualScreen';
 import { pixelLabel } from './pixelLabel';
 import { playerName } from '../playerName';
-import { css, JERSEY_SWATCH, PAL } from './palette';
+import { css, JERSEY_SWATCH } from './palette';
 
 // One responsive results card for every mode. The page shell measures the
 // webview's visual viewport so the full card stays visible.
@@ -58,13 +58,13 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     false,
     { compactBelow: 700, minimalBelow: 640, fitToViewport: true }
   );
-  screen.element.classList.add('results-screen');
+  screen.element.classList.add('results-screen', 'neon-results');
   if (scoreFirst) screen.element.classList.add('match-results-score-first');
   screen.panel.classList.add('results-panel');
   screen.panel.dataset.mode = casual ? 'casual' : 'ranked';
   screen.panel.style.setProperty(
     '--outcome',
-    css(won ? PAL.green : lost ? PAL.red : PAL.yellow)
+    won ? '#79f0df' : lost ? '#ff8b9e' : 'var(--neon-yellow)'
   );
 
   const header = document.createElement('header');
@@ -283,7 +283,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     }
     if (screen.element.isConnected) drawBoard();
   };
-  board.append(tabs, boardTitle, status, rows, best);
+  board.append(boardTitle, tabs, status, rows, best);
   if (!casual) content.append(board);
 
   const actions = document.createElement('div');

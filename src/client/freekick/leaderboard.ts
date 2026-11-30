@@ -226,7 +226,7 @@ export function freeKickResultsBoard() {
     kind = selected;
     draw();
   });
-  board.append(category.group, title, status, rows, best);
+  board.append(title, category.group, status, rows, best);
 
   function draw() {
     category.select(kind);

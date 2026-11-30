@@ -14,7 +14,6 @@ import {
 } from '../../shared/freeKickChallenge';
 import { DIFFICULTY_LABEL } from '../../shared/types';
 import { casualButton, casualScreen } from '../ui/casualScreen';
-import { css, PAL } from '../ui/palette';
 import { pixelLabel } from '../ui/pixelLabel';
 import type { FreeKickRecords } from './records';
 import { freeKickResultsBoard } from './leaderboard';
@@ -68,14 +67,17 @@ export function freeKickResults(
       fitToViewport: true,
     }
   );
-  screen.element.classList.add('results-screen', 'fk-results-screen');
-  if (custom) screen.element.classList.add('is-playground');
+  screen.element.classList.add(
+    'results-screen',
+    'fk-results-screen',
+    'neon-results'
+  );
   screen.element.setAttribute('role', 'dialog');
   screen.panel.classList.add('results-panel');
   screen.panel.dataset.mode = 'ranked';
   screen.panel.style.setProperty(
     '--outcome',
-    css(infinity ? PAL.orange : challenge.won ? PAL.green : PAL.red)
+    infinity ? '#f5f7ed' : challenge.won ? '#79f0df' : '#ff8b9e'
   );
 
   const header = document.createElement('header');

@@ -139,41 +139,11 @@
   min-height: 0;
   overflow: visible;
 }
-.fk-results-screen .results-panel .results-actions {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-}
-.fk-results-screen .results-actions > .casual-button {
-  grid-column: span 2;
-}
-.fk-results-screen .results-panel .results-actions > :first-child,
-.fk-results-screen .results-actions > .results-post-score,
-.fk-results-screen
-  .results-actions:not(:has(.community-join-button:not([hidden])))
-  > a {
-  grid-column: span 3;
-}
-.fk-results-screen .results-actions > .results-retry {
-  grid-column: 1 / -1;
-}
 .fk-results-screen .results-content,
 .fk-results-screen .results-board,
 .fk-results-screen .results-actions {
   min-width: 0;
   overflow: visible;
-}
-
-/* A long run can span hours; keep its full precision on phones. */
-.fk-results-screen.is-playground .results-hero {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.fk-results-screen.is-playground .results-goals {
-  min-width: 0;
-  width: 100%;
-  text-align: right;
-}
-.fk-results-screen.is-playground .results-goals .lobby-pixel {
-  max-width: 100%;
-  height: auto;
 }
 
 /* Penalty Tournament: its leaderboard and match screens. */
