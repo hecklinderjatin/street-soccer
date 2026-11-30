@@ -24,6 +24,7 @@ import { BALL_KEY, createBallTexture } from '../art/ballArt';
 import { queueAssets, type Asset } from '../art/gameAssets';
 import { FREE_KICK_GROUND_KEY, freeKickAssets } from '../art/assetList';
 import { showLaunchError } from '../ui/launchError';
+import type { SearchPractice } from './game';
 import { registerPlayerAtlases } from '../art/playerArt';
 import { previewAtlasFrames } from '../art/playerSheets';
 import { freeKickChallenge, startingConfig } from '../challenge';
@@ -235,6 +236,7 @@ export class FreeKickScene extends Phaser.Scene {
   private fastestGoalKmh = 0;
   private runStartedAt = 0;
   private introPending = false;
+  private searchPractice: SearchPractice | null = null;
   private resultScreen: ReturnType<typeof freeKickResults> | null = null;
   private score = 0;
   private goals = 0;
@@ -341,6 +343,7 @@ export class FreeKickScene extends Phaser.Scene {
     this.playground = link instanceof PlaygroundLink ? link : null;
     const tour: unknown = this.registry.get('freekickTournament');
     this.tour = tour instanceof TournamentLink ? tour : null;
+    this.searchPractice = this.registry.get('freekickSearchPractice') ?? null;
     this.tourTurn = '';
     this.tourRound = 0;
     this.tourShown = -1;
@@ -353,7 +356,9 @@ export class FreeKickScene extends Phaser.Scene {
       this.playground !== null ||
       this.registry.get('freekickPractice') === true;
     this.custom =
-      !this.practice && this.registry.get('freekickCustom') === true;
+      !this.practice &&
+      (this.searchPractice !== null ||
+        this.registry.get('freekickCustom') === true);
     this.practiceLevel = practiceLevel(
       this.registry.get('freekickPracticeLevel')
     );
@@ -377,14 +382,15 @@ export class FreeKickScene extends Phaser.Scene {
     this.overlay = null;
     this.infoMenu = null;
     this.pauseMenu = null;
-    if (!this.playground && !this.tour) {
-      const host = this.game.canvas.parentElement!;
+    const host = this.game.canvas.parentElement!;
+    if (!this.playground)
       this.infoMenu = createFreeKickInfo(host, {
         start: () => this.setOverlay(null, true),
         guide: () => this.setOverlay('help'),
         back: () => this.setOverlay('details'),
         play: () => this.setOverlay(null),
       });
+    if (!this.playground && !this.tour) {
       this.pauseMenu = createMatchPauseMenu(
         host,
         {
@@ -400,7 +406,10 @@ export class FreeKickScene extends Phaser.Scene {
               }
             : {}),
         },
-        { className: 'free-kick-pause', quitHref: 'splash.html' }
+        {
+          className: 'free-kick-pause',
+          ...(this.searchPractice ? {} : { quitHref: 'splash.html' }),
+        }
       );
     }
     createPixelFont(this);
@@ -439,6 +448,7 @@ export class FreeKickScene extends Phaser.Scene {
         event.repeat ||
         !this.infoMenu ||
         !this.stage ||
+        !this.infoButton.visible ||
         this.overlay ||
         this.practicePanel ||
         this.resultScreen
@@ -450,7 +460,9 @@ export class FreeKickScene extends Phaser.Scene {
     document.addEventListener('keydown', openInfo);
     this.game.events.on(Phaser.Core.Events.HIDDEN, hidden);
     this.game.events.on(Phaser.Core.Events.VISIBLE, visible);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+    const cleanup = () => {
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+      this.events.off(Phaser.Scenes.Events.DESTROY, cleanup);
       document.removeEventListener('keydown', openInfo);
       this.game.events.off(Phaser.Core.Events.HIDDEN, hidden);
       this.game.events.off(Phaser.Core.Events.VISIBLE, visible);
@@ -464,12 +476,15 @@ export class FreeKickScene extends Phaser.Scene {
       this.hud?.destroy();
       this.hud = null;
       if (this.playground) this.playground.changed = null;
-    });
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, cleanup);
+    this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
 
     this.input.keyboard?.addCapture('ESC');
     this.input.keyboard?.on('keydown-ESC', (event: KeyboardEvent) => {
-      if (event.repeat || this.playground || this.tour || this.resultScreen)
+      if (event.repeat || this.playground || this.resultScreen)
         return;
+      if (this.tour && this.overlay === null) return;
       event.preventDefault();
       if (this.practicePanel) {
         this.closePracticePanel();
@@ -481,7 +496,11 @@ export class FreeKickScene extends Phaser.Scene {
     // The art usually started downloading before this code arrived
     // (earlyAssets.ts); the loader then reads those copies.
     const assets = freeKickAssets(startingConfig());
-    void this.loadArtwork(assets).catch(showLaunchError);
+    void this.loadArtwork(assets).catch((error: unknown) => {
+      if (!this.sys.isActive()) return;
+      if (this.searchPractice) this.searchPractice.loadFailed();
+      else showLaunchError(error);
+    });
   }
 
   private async loadArtwork(assets: readonly Asset[]) {
@@ -546,13 +565,18 @@ export class FreeKickScene extends Phaser.Scene {
     this.layout();
     this.drawWorld();
     if (this.ranked) playReady('freekick');
-    // A tournament match can\'t be paused, and starts when both are ready.
+    // A tournament match runs once both players are ready.
     if (this.tour) {
       this.pauseButton.setVisible(false);
       this.infoButton.setVisible(false);
       this.setPhase('wait');
       this.tour.loaded = true;
       this.tour.onChange();
+      return;
+    }
+    if (this.searchPractice) {
+      this.drawControls();
+      this.searchPractice.ready();
       return;
     }
     const link = this.playground;
@@ -1285,8 +1309,8 @@ export class FreeKickScene extends Phaser.Scene {
 
   private prepareJourney(rematch: boolean) {
     this.journeyStartedAt = null;
-    if (this.playground || this.tour) {
-      this.journey = null; // building a kick is not a played game
+    if (this.playground || this.tour || this.searchPractice) {
+      this.journey = null;
       return;
     }
     this.journey = createMatchJourney(
@@ -1347,6 +1371,10 @@ export class FreeKickScene extends Phaser.Scene {
     this.newKick(false);
     this.prepareJourney(true);
     this.music?.play();
+    if (this.searchPractice) {
+      this.setOverlay(null);
+      return;
+    }
     this.introPending = true;
     this.setOverlay('details');
   }
@@ -1509,7 +1537,7 @@ export class FreeKickScene extends Phaser.Scene {
     if (!this.practice && this.challenge?.mode === 'custom' && this.scoreText)
       this.updateHud();
     this.syncHud();
-    if (this.overlay !== null) return;
+    if (this.overlay !== null && !this.tour) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     this.clock += dt;
     if (!this.stage) return;
@@ -1785,7 +1813,12 @@ export class FreeKickScene extends Phaser.Scene {
       !this.editing &&
       this.tourGate === null;
     this.pauseButton.setVisible(playing && !this.playground && !this.tour);
-    this.infoButton.setVisible(playing && !this.playground && !this.tour);
+    this.infoButton.setVisible(
+      playing &&
+        !this.playground &&
+        !previewButton &&
+        this.tour?.view.status !== 'ready'
+    );
     this.soundButton.setVisible(playing && !this.playground && !previewButton);
     const swiping = this.gesture?.mode === 'swipe';
     // (A tournament replay has no side to change.)
@@ -2115,12 +2148,20 @@ export class FreeKickScene extends Phaser.Scene {
         target: Boolean(this.setup.aim),
         penalty: Boolean(this.setup.penalty),
         hasWall: this.setup.wall.men.length > 0 || this.setup.wall.lyer,
+        tournament: this.tour
+          ? this.tour.view.friendly
+            ? 'friendly'
+            : 'ranked'
+          : this.searchPractice
+            ? 'bot'
+            : undefined,
       });
       if (which === 'details' && previous !== 'help') {
         menu.setArtwork('');
         this.captureInfoCourt(menu);
       }
     } else this.infoMenu?.hide();
+    if (this.tour) return;
     if (which !== null) {
       this.tweens.pauseAll();
       this.music?.pause();
@@ -2266,6 +2307,10 @@ export class FreeKickScene extends Phaser.Scene {
   private quit(event: MouseEvent) {
     this.resetGesture();
     this.music?.stop();
+    if (this.searchPractice) {
+      this.searchPractice.exit();
+      return;
+    }
     if (this.phase !== 'over') {
       this.measure('quit');
       this.finishJourney(true);
@@ -2332,11 +2377,13 @@ export class FreeKickScene extends Phaser.Scene {
                   ? String(this.goals)
                   : `${this.goals}/${c.goals}`,
           },
-      caption: shootout
-        ? ''
-        : custom || (!c && this.streak >= 2)
-          ? this.streakText.text
-          : '',
+      caption: this.searchPractice
+        ? 'Practice Bot'
+        : shootout
+          ? ''
+          : custom || (!c && this.streak >= 2)
+            ? this.streakText.text
+            : '',
       lives:
         c && !this.practice && !custom && !this.setup.penalty
           ? { left: Math.max(0, this.lives), total: this.maxLives }
@@ -2631,7 +2678,8 @@ export class FreeKickScene extends Phaser.Scene {
         won: this.runState() === 'won',
         config: this.challenge,
       },
-      this.custom
+      this.custom,
+      this.searchPractice?.exit
     );
   }
 }

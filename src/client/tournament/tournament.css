@@ -12,6 +12,12 @@
   font: 400 17px/1.25 var(--arcade-display);
   text-transform: uppercase;
 }
+.casual-screen.tour-screen[hidden] {
+  display: none;
+}
+.casual-screen.tour-screen.tour-practice-handoff {
+  background: #080b10bb;
+}
 .tour-screen .casual-panel.tour-panel {
   display: flex;
   width: min(100%, 440px);

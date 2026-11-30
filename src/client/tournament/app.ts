@@ -2,12 +2,15 @@ import {
   parseFriendlyCode,
   parseTournament,
   timeLeft,
+  tournamentKickConfig,
   type MatchView,
 } from '../../shared/tournament';
 import { TOURNAMENT as T } from '../../shared/tuning';
 import { context, showToast } from '@devvit/web/client';
 import { casualScreen } from '../ui/casualScreen';
+import { showLaunchError } from '../ui/launchError';
 import { createFreeKickGame } from '../freekick/game';
+import { freeKickChallenge, useCustomFreeKick } from '../challenge';
 import { tournamentBoardList } from './board';
 import { TournamentLink, tournamentRequest } from './link';
 import { watchTournamentPlayers } from './presence';
@@ -19,11 +22,22 @@ const LAST_KICKS_MS = 15_000;
 // (tournament/lobby.ts writes it).
 const TOUR_INTENT_KEY = 'street-soccer:tour-intent';
 
+function destroyGame(game: ReturnType<typeof createFreeKickGame> | null) {
+  return new Promise<void>((resolve) => {
+    if (!game) return resolve();
+    // Phaser removes its canvas and input listeners at the end of a frame.
+    game.events.once('destroy', resolve);
+    game.destroy(true);
+  });
+}
+
 // The Tournament's own screens around the game, in the post preview's look:
 // home with the leaderboard, searching, a friendly (host a code or join one),
 // the VS card with Ready, and the result.
 export function startTournament() {
   const config = parseTournament(context?.postData);
+  const { kicker, wall } = freeKickChallenge();
+  useCustomFreeKick(tournamentKickConfig(kicker, wall));
   const me = context?.username ?? 'you';
   document.getElementById('boot-loading')?.remove();
   let screen: ReturnType<typeof casualScreen> | null = null;
@@ -142,7 +156,7 @@ export function startTournament() {
         ])
       );
     addBoard(panel);
-    const status = note(
+    note(
       panel,
       message ||
         `Your first ${T.matchesPerOpponent} matches against each player count each day. No overall daily match limit.`
@@ -150,53 +164,102 @@ export function startTournament() {
     if (!config) return;
     actions(
       panel,
-      button('Find match', () => void search(status), true),
+      button('Find match', () => void search(), true),
       button('Friendly', () => friendly())
     );
   }
 
-  async function search(status: HTMLElement) {
-    status.textContent = 'Looking for an opponent...';
-    let panel: HTMLElement | null = null;
-    let line = status;
+  async function search() {
+    const panel = open(
+      'Finding a player',
+      'Play the bot while we look for an opponent.',
+      'search'
+    );
+    const lobby = panel.parentElement!;
+    panel.append(el('div', 'tour-searching'));
+    liveCount = el('p', 'tour-live-count');
+    liveCount.setAttribute('role', 'status');
+    panel.append(liveCount);
+    updateLiveCount();
+    const line = note(panel, 'Looking for an opponent...');
     let cancelled = false;
+    let bot: ReturnType<typeof createFreeKickGame> | null = null;
+    let disposing = Promise.resolve();
+    const stopPractice = () => {
+      if (bot) {
+        disposing = destroyGame(bot);
+        bot = null;
+      }
+      return disposing;
+    };
+    const returnToSearch = (message = 'Waiting for an opponent...') => {
+      if (cancelled || !lobby.isConnected) return;
+      lobby.hidden = false;
+      line.textContent = message;
+      void stopPractice().then(() => {
+        if (!cancelled && lobby.isConnected) practice.disabled = false;
+      });
+    };
+    const practice = button(
+      'Practice Bot',
+      () => {
+        practice.disabled = true;
+        line.textContent = 'Loading the practice pitch...';
+        try {
+          bot = createFreeKickGame(false, 1, null, null, null, false, {
+            ready: () => {
+              if (!cancelled && lobby.isConnected) lobby.hidden = true;
+            },
+            exit: () => returnToSearch(),
+            loadFailed: () =>
+              returnToSearch('Couldn’t load Practice Bot. Try again.'),
+          });
+        } catch {
+          returnToSearch('Couldn’t load Practice Bot. Try again.');
+        }
+      },
+      true
+    );
+    const cancel = button('Cancel', () => {
+      cancelled = true;
+      practice.disabled = true;
+      cancel.disabled = true;
+      line.textContent = 'Cancelling...';
+    });
+    actions(panel, practice, cancel);
     while (!cancelled) {
       try {
         const response = await tournamentRequest({ action: 'find' });
-        if (cancelled) return;
-        if (response.state === 'closed')
+        if (cancelled) {
+          if (response.state === 'match')
+            await tournamentRequest({ action: 'leave', id: response.match.id });
+          break;
+        }
+        if (response.state === 'closed') {
+          await stopPractice();
           return home('The tournament is closed to new matches.');
-        if (response.state === 'match')
-          return match(new TournamentLink(response.match));
-        if (!panel) {
-          panel = open(
-            'Finding a player',
-            'You play the next person who taps Find match.',
-            'search'
+        }
+        if (response.state === 'match') {
+          const fromPractice = lobby.hidden === true;
+          return match(
+            new TournamentLink(response.match),
+            stopPractice(),
+            fromPractice
           );
-          panel.append(el('div', 'tour-searching'));
-          liveCount = el('p', 'tour-live-count');
-          liveCount.setAttribute('role', 'status');
-          panel.append(liveCount);
-          updateLiveCount();
-          line = note(panel, 'Waiting for an opponent...');
-          actions(
-            panel,
-            button('Cancel', () => {
-              cancelled = true;
-              void tournamentRequest({ action: 'cancel' }).catch(() => {});
-              home();
-            })
-          );
-        } else line.textContent = 'Waiting for an opponent...';
+        }
       } catch (error) {
-        line.textContent =
-          error instanceof Error ? error.message : 'Trying again...';
-        // Nothing to cancel yet: stay on the home screen.
-        if (!panel) return;
+        if (!cancelled)
+          line.textContent =
+            error instanceof Error ? error.message : 'Trying again...';
       }
-      await new Promise((resolve) => setTimeout(resolve, T.pollMs));
+      if (!cancelled)
+        await new Promise((resolve) => setTimeout(resolve, T.pollMs));
     }
+    await Promise.all([
+      stopPractice(),
+      tournamentRequest({ action: 'cancel' }).catch(() => {}),
+    ]);
+    home();
   }
 
   // A friendly: host one (a code to share) or join a friend's.
@@ -320,14 +383,27 @@ export function startTournament() {
     }
   }
 
-  function match(link: TournamentLink) {
+  function match(
+    link: TournamentLink,
+    practiceStopped = Promise.resolve(),
+    fromPractice = false
+  ) {
     let game: ReturnType<typeof createFreeKickGame> | null = null;
     const v0 = link.view;
     const panel = open(
-      v0.friendly ? 'Friendly found' : 'Opponent found',
+      v0.friendly ? 'Friendly found' : 'Match found',
       v0.friendly ? 'Not ranked' : 'Ranked match',
       'versus'
     );
+    const prompt = panel.parentElement!;
+    prompt.setAttribute('role', 'dialog');
+    prompt.setAttribute('aria-modal', 'true');
+    const heading = panel.querySelector('h1');
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+    if (fromPractice) prompt.classList.add('tour-practice-handoff');
     panel.append(versus(v0.opponent, v0.friendly));
     const status = note(panel, 'Loading the pitch...');
     const ready = button(
@@ -360,9 +436,7 @@ export function startTournament() {
           link.stop();
           // (Not from inside the game's own frame.)
           setTimeout(() => {
-            game?.destroy(true);
-            document.getElementById('freekick')?.replaceChildren();
-            result(link.view, link.counted);
+            void destroyGame(game).then(() => result(link.view, link.counted));
           }, 0);
         };
         if (started && v.status === 'done' && v.reason === 'score') {
@@ -391,7 +465,14 @@ export function startTournament() {
           : `${v.theyReady ? `u/${v.opponent} is ready. ` : ''}Press Ready within ${v.secondsLeft}s.`;
     };
     // The game loads behind this screen, so Ready means ready to play.
-    game = createFreeKickGame(false, 1, null, null, link);
+    void practiceStopped
+      .then(() => {
+        if (!ended) game = createFreeKickGame(false, 1, null, null, link);
+      })
+      .catch((error: unknown) => {
+        link.leave();
+        showLaunchError(error);
+      });
   }
 
   function result(v: MatchView, counted: boolean | undefined) {

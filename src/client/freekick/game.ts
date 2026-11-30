@@ -6,6 +6,12 @@ import { FreeKickScene } from './FreeKickScene';
 import type { PlaygroundLink } from './playgroundLink';
 import type { TournamentLink } from '../tournament/link';
 
+export type SearchPractice = {
+  ready: () => void;
+  exit: () => void;
+  loadFailed: () => void;
+};
+
 // The Free Kick game: its own portrait canvas (the match is landscape).
 // EXPAND keeps the whole 720x1280 view visible and shows more around it on
 // taller or wider screens, so the HUD hugs the real edges.
@@ -15,7 +21,8 @@ export function createFreeKickGame(
   playground: PlaygroundLink | null = null,
   practiceRound: number | null = null,
   tournament: TournamentLink | null = null,
-  custom = false // a Custom game run: the mode's full rules, never ranked
+  custom = false, // a Custom game run: the mode's full rules, never ranked
+  searchPractice?: SearchPractice
 ) {
   const box = document.getElementById('freekick');
   if (!box) throw new Error('#freekick container missing');
@@ -44,6 +51,8 @@ export function createFreeKickGame(
         instance.registry.set('freekickPracticeRound', practiceRound);
         instance.registry.set('freekickTournament', tournament);
         instance.registry.set('freekickCustom', custom);
+        if (searchPractice)
+          instance.registry.set('freekickSearchPractice', searchPractice);
       },
     },
     scene: [FreeKickScene],

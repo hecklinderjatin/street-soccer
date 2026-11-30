@@ -1,5 +1,5 @@
 import { context } from '@devvit/web/client';
-import { FREE_KICK as FK } from '../../shared/tuning';
+import { FREE_KICK as FK, TOURNAMENT as T } from '../../shared/tuning';
 import { type FreeKickChallengeConfig } from '../../shared/freeKickChallenge';
 import { modsLabel } from '../../shared/freeKickCustom';
 import { DIFFICULTY_LABEL } from '../../shared/types';
@@ -19,6 +19,7 @@ type InfoState = {
   target: boolean;
   penalty: boolean;
   hasWall: boolean;
+  tournament?: 'ranked' | 'friendly' | 'bot' | undefined;
 };
 type Fact = [label: string, value: string, unit?: string];
 
@@ -32,10 +33,39 @@ const MODE_NAME = {
 } as const;
 
 function details(state: InfoState) {
-  const { challenge, level, metres, lives, practice, target, penalty } = state;
+  const {
+    challenge,
+    level,
+    metres,
+    lives,
+    practice,
+    target,
+    penalty,
+    tournament,
+  } = state;
   const distance: Fact = ['Distance', String(metres), 'm'];
   const levelFact: Fact = ['Level', String(level), `/ ${FK.maxLevel}`];
   const facts: Fact[] = [['Lives', String(lives)], levelFact, distance];
+  if (tournament === 'ranked' || tournament === 'friendly') {
+    return {
+      facts: [
+        ['Kicks each', String(T.kicksEach)],
+        ['Turn limit', String(T.turnSec), 's'],
+        distance,
+      ] satisfies Fact[],
+      objective: 'Win the penalty shootout.',
+      rules: [
+        'Take turns shooting and saving. A tie goes to sudden death.',
+        'The turn timer keeps running while this guide is open.',
+        ...(tournament === 'ranked'
+          ? [
+              `A win earns ${T.winPoints} points. A finished loss earns ${T.lossPoints}. Your first ${T.matchesPerOpponent} matches against each opponent count each day.`,
+            ]
+          : []),
+      ],
+      ranking: tournament === 'ranked' ? 'Ranked' : 'Unranked',
+    };
+  }
   if (practice) {
     return {
       facts: penalty
@@ -99,7 +129,9 @@ function details(state: InfoState) {
         rules: [
           `You shoot first, then take turns. Each side gets ${challenge.goals} ${challenge.goals === 1 ? 'kick' : 'kicks'}.`,
           'A tie goes to sudden death. The shootout ends early if one side can’t catch up.',
-          'Wins rank by goal difference, then saves.',
+          ...(state.custom
+            ? []
+            : ['Wins rank by goal difference, then saves.']),
         ],
         ranking: 'Best wins',
       };
@@ -231,14 +263,24 @@ export function createFreeKickInfo(
   host.append(root);
 
   function updateGuide(state: InfoState) {
-    const { target, penalty, practice, saving, hasWall, challenge } = state;
+    const {
+      target,
+      penalty,
+      practice,
+      saving,
+      hasWall,
+      challenge,
+      tournament,
+    } = state;
+    const live = tournament === 'ranked' || tournament === 'friendly';
     find('[data-power]').textContent = target
       ? 'Drag the side slider to adjust the shot for the ring’s distance and height.'
       : hasWall
         ? 'Drag the side slider. Green marks power that clears the wall. Orange marks your last missed shot.'
         : 'Drag the side slider to adjust the shot power. Orange marks your last missed shot.';
-    find('[data-aim]').textContent =
-      `Swipe toward the ${target ? 'ring' : 'goal'} and release. The arrow shows your aim. Curve your swipe to add curl.`;
+    find('[data-aim]').textContent = live
+      ? 'On your turn, tap Ready, then swipe toward the goal and release. Tap Shoot to watch the resolved kick.'
+      : `Swipe toward the ${target ? 'ring' : 'goal'} and release. The arrow shows your aim. Curve your swipe to add curl.`;
     for (const step of root.querySelectorAll<HTMLElement>('[data-shoot]'))
       step.hidden = practice && penalty && saving;
 
@@ -261,11 +303,12 @@ export function createFreeKickInfo(
         'Swipe as they kick. A longer swipe dives further. Angle it slightly up for a high dive into the top corners, or swipe straight up to jump.',
         '↑'
       );
-      add(
-        'Read the taker',
-        'Their eyes hint where they’re aiming. Dive too early and they can shoot the other way.',
-        '↔'
-      );
+      if (!live)
+        add(
+          'Read the taker',
+          'Their eyes hint where they’re aiming. Dive too early and they can shoot the other way.',
+          '↔'
+        );
     } else if (!target && !penalty) {
       if (hasWall)
         add(
@@ -309,9 +352,14 @@ export function createFreeKickInfo(
     show(page: InfoPage, state: InfoState) {
       const first = page === 'details';
       const mode = MODE_NAME[state.challenge.mode ?? 'challenge'];
-      find('[data-mode]').textContent = state.practice
-        ? `Practice / ${mode}`
-        : `Free Kick / ${mode}`;
+      const tournament = state.tournament;
+      find('[data-mode]').textContent = tournament
+        ? tournament === 'bot'
+          ? 'Tournament / Practice Bot'
+          : 'Penalty tournament'
+        : state.practice
+          ? `Practice / ${mode}`
+          : `Free Kick / ${mode}`;
       const progress = find('[data-progress]');
       progress.textContent = `${first ? 1 : 2} / 2`;
       progress.setAttribute(
@@ -332,17 +380,27 @@ export function createFreeKickInfo(
       find('.fk-info-rules').replaceChildren(
         ...content.rules.map((line) => textElement('p', line))
       );
-      find('[data-ranking-period]').textContent = state.practice
-        ? 'Unranked practice'
-        : state.custom
-          ? 'Custom game'
-          : '7-day leaderboard';
+      find('[data-ranking-period]').textContent = tournament
+        ? tournament === 'bot'
+          ? 'Practice Bot'
+          : tournament === 'friendly'
+            ? 'Friendly match'
+            : 'Tournament leaderboard'
+        : state.practice
+          ? 'Unranked practice'
+          : state.custom
+            ? 'Custom game'
+            : '7-day leaderboard';
       find('[data-ranking-kind]').textContent = state.custom
         ? 'Unranked'
         : content.ranking;
       if (!first) updateGuide(state);
-      start.textContent = state.intro ? 'Start game' : 'Resume';
-      play.textContent = state.intro ? 'Play' : 'Resume';
+      const close =
+        tournament === 'ranked' || tournament === 'friendly'
+          ? 'Back to match'
+          : 'Resume';
+      start.textContent = state.intro ? 'Start game' : close;
+      play.textContent = state.intro ? 'Play' : close;
       root.setAttribute('aria-label', first ? 'Match details' : 'How to play');
       detailsPage.hidden = !first;
       helpPage.hidden = first;

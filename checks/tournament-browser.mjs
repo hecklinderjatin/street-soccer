@@ -46,13 +46,20 @@ const server = await createServer({
 let browser;
 const pages = [];
 const errors = [];
+const wallNow = Date.now;
+const clockOrigin = wallNow();
 try {
   await server.listen();
   browser = await chromium.launch({
     ...(process.env.CHROMIUM_PATH
       ? { executablePath: process.env.CHROMIUM_PATH }
       : {}),
-    args: ['--mute-audio'],
+    args: [
+      '--mute-audio',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--disable-dev-shm-usage',
+    ],
   });
   const base = `http://127.0.0.1:${server.httpServer.address().port}`;
   const requests = [];
@@ -88,20 +95,27 @@ try {
       const response = serving.then(async () => {
         state.name = name;
         requests.push({ name, ...body });
-        const result = await api.request(
-          url.pathname.replace('/api/tournament', ''),
-          {
-            method: route.request().method(),
-            ...(body
-              ? {
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(body),
-                }
-              : {}),
-          }
-        );
-        const json = await result.json();
-        return { status: result.status, json };
+        // Give two software-rendered pitches time to draw and accept input.
+        // The route suite covers the actual deadlines with a controlled clock.
+        Date.now = () =>
+          clockOrigin + Math.floor((wallNow() - clockOrigin) / 4);
+        try {
+          const result = await api.request(
+            url.pathname.replace('/api/tournament', ''),
+            {
+              method: route.request().method(),
+              ...(body
+                ? {
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                  }
+                : {}),
+            }
+          );
+          return { status: result.status, json: await result.json() };
+        } finally {
+          Date.now = wallNow;
+        }
       });
       serving = response.then(() => {});
       const result = await response;
@@ -132,7 +146,69 @@ try {
   await alice.screenshot({
     path: 'node_modules/.cache/tournament-live-count.png',
   });
+  const waitState = (page, predicate, arg = null) =>
+    page.waitForFunction(predicate, arg, { timeout: 45_000 });
+  await alice.getByRole('button', { name: 'Practice Bot' }).click();
+  await alice.bringToFront();
+  await waitState(alice, () => {
+    const s = window.__game?.scene.getScene('FreeKick');
+    return s?.setup.penalty && s.phase === 'aim' && !s.introPending;
+  });
+  await alice
+    .locator('.fk-hud-caption')
+    .filter({ hasText: 'Practice Bot' })
+    .waitFor();
+  const botPitch = await alice.locator('canvas').boundingBox();
+  assert.ok(botPitch);
+  await alice.mouse.move(
+    botPitch.x + botPitch.width * 0.58,
+    botPitch.y + botPitch.height * 0.68
+  );
+  await alice.mouse.down();
+  await alice.mouse.move(
+    botPitch.x + botPitch.width * 0.62,
+    botPitch.y + botPitch.height * 0.37,
+    { steps: 8 }
+  );
+  await alice.mouse.up();
+  await waitState(
+    alice,
+    () => window.__game.scene.getScene('FreeKick').shots === 1
+  );
+  assert.equal(
+    await alice.evaluate(() => {
+      window.__botGame = window.__game;
+      const s = window.__game.scene.getScene('FreeKick');
+      return !s.ranked && s.shots === 1 && s.tour === null;
+    }),
+    true,
+    'the bot plays a full unranked penalty shootout with no TournamentLink'
+  );
+  await alice.waitForRequest(
+    (request) =>
+      request.url().endsWith('/tournament/sync') &&
+      request.postDataJSON()?.action === 'find'
+  );
+  assert.equal(
+    requests.filter((r) => ['shot', 'dive', 'ready'].includes(r.action)).length,
+    0
+  );
+
+  await bob.bringToFront();
   await bob.getByRole('button', { name: 'Find match', exact: true }).click();
+  const prompt = alice.getByRole('dialog', { name: 'Match found' });
+  await prompt.waitFor();
+  assert.match(await prompt.innerText(), /u\/bob/i);
+  await waitState(alice, () => {
+    const s = window.__game?.scene.getScene('FreeKick');
+    return window.__game !== window.__botGame && s?.tour?.loaded;
+  });
+  assert.equal(await alice.locator('canvas').count(), 1);
+  assert.equal(await alice.locator('.fk-hud').count(), 1);
+  assert.equal(
+    await alice.evaluate(() => window.__botGame.canvas.isConnected),
+    false
+  );
   for (const page of pages) {
     await page.waitForFunction(
       () => window.__game?.scene.getScene('FreeKick')?.stage,
@@ -140,11 +216,55 @@ try {
       { timeout: 30_000 }
     );
   }
-  for (const page of pages)
-    await page.getByRole('button', { name: 'Ready', exact: true }).click();
+  await prompt.getByRole('button', { name: 'Ready', exact: true }).click();
+  await waitState(alice, () => {
+    const v = window.__game?.scene.getScene('FreeKick')?.tour?.view;
+    return v?.status === 'ready' && v.youReady && !v.theyReady;
+  });
+  await bob.bringToFront();
+  const [readyResponse] = await Promise.all([
+    bob.waitForResponse(
+      (r) =>
+        r.url().endsWith('/tournament/sync') &&
+        r.request().postDataJSON()?.action === 'ready'
+    ),
+    bob.getByRole('button', { name: 'Ready', exact: true }).click(),
+  ]);
+  assert.equal((await readyResponse.json()).match.status, 'shoot');
+  await alice.bringToFront();
+  await prompt.waitFor({ state: 'hidden' });
+  await waitState(
+    alice,
+    () => window.__game?.scene.getScene('FreeKick')?.infoButton.visible
+  );
+  const infoPoint = await alice.evaluate(() => {
+    const s = window.__game.scene.getScene('FreeKick');
+    const rect = s.game.canvas.getBoundingClientRect();
+    return {
+      x: rect.x + (rect.width * s.infoButton.x) / s.scale.width,
+      y: rect.y + (rect.height * s.infoButton.y) / s.scale.height,
+    };
+  });
+  await alice.mouse.click(infoPoint.x, infoPoint.y);
+  const details = alice.getByRole('dialog', { name: 'Match details' });
+  await details.waitFor();
+  assert.match(await details.innerText(), /turn timer keeps running/i);
+  const seconds = await alice.evaluate(
+    () => window.__game.scene.getScene('FreeKick').tour.view.secondsLeft
+  );
+  await details.getByRole('button', { name: 'How to play' }).click();
+  const guide = alice.getByRole('dialog', { name: 'How to play' });
+  assert.match(await guide.innerText(), /save a penalty/i);
+  assert.match(await guide.innerText(), /tap Shoot to watch/i);
+  await waitState(
+    alice,
+    (seconds) =>
+      window.__game.scene.getScene('FreeKick').tour.view.secondsLeft < seconds,
+    seconds
+  );
+  await guide.getByRole('button', { name: 'Back to match' }).click();
+  console.log('Practice Bot, Ready handoff and live tournament guide passed.');
 
-  const waitState = (page, predicate) =>
-    page.waitForFunction(predicate, null, { timeout: 20_000 });
   const kickGate = (page) => page.locator('.fk-hud-gate[data-kind="shoot"]');
   const shotCount = (name) =>
     requests.filter((r) => r.name === name && r.action === 'shot').length;
@@ -198,6 +318,7 @@ try {
     }
   }
   async function shoot(page) {
+    await page.bringToFront();
     await kickGate(page).waitFor();
     await checkLabels(page, 1);
     await page.screenshot({
@@ -263,6 +384,7 @@ try {
     });
   }
   async function awaitReplay(page) {
+    await page.bringToFront();
     await waitState(
       page,
       () => window.__game?.scene.getScene('FreeKick').tourReplay === true
@@ -313,6 +435,12 @@ try {
   await tapShoot(alice);
   await alice.locator('.fk-hud-gate[data-kind="wait"]').waitFor();
   await checkLabels(alice, 1);
+  // Match the foreground a real phone has while it animates its own kick.
+  await bob.bringToFront();
+  await waitState(bob, () => {
+    const s = window.__game.scene.getScene('FreeKick');
+    return s.play?.outcome || s.phase === 'wait';
+  });
   const first = await awaitReplay(alice); // Bob stays central in this cycle.
   assert.deepEqual(first.strike, first.resolved.strike);
   assert.equal(first.dive, null);
@@ -348,6 +476,11 @@ try {
   await alice.screenshot({
     path: 'node_modules/.cache/tournament-result-center.png',
   });
+  await waitState(
+    alice,
+    () => window.__game.scene.getScene('FreeKick').tourPending === null
+  );
+  await bob.bringToFront();
   await kickGate(bob).waitFor();
   assert.ok(dropped && shotCount('alice') >= 2, 'lost acknowledgement retried');
   const firstScore = await alice.evaluate(
@@ -358,6 +491,7 @@ try {
   // The roles are now reversed. Hold Shoot until the first player has
   // finished defending, then watch that exact strike and dive together.
   await shoot(bob);
+  await alice.bringToFront();
   await waitState(
     alice,
     () => window.__game?.scene.getScene('FreeKick').saving === true
@@ -402,6 +536,11 @@ try {
     beforeContinue,
     'Shoot never submits another shot'
   );
+  await waitState(
+    bob,
+    () => window.__game.scene.getScene('FreeKick').tourPending === null
+  );
+  await alice.bringToFront();
   await kickGate(alice).waitFor();
   const scores = await Promise.all(
     pages.map((page) =>

@@ -26,7 +26,8 @@ export function freeKickResults(
   records: FreeKickRecords,
   again: () => void,
   challenge: { won: boolean; config: FreeKickChallengeConfig },
-  unranked = false // a Custom game run: no save, board or score post
+  unranked = false, // a Custom game run: no save, board or score post
+  returnToSearch?: () => void
 ) {
   const custom = challenge.config.mode === 'custom';
   const infinity = endlessFreeKick(challenge.config); // endless: Shrink too
@@ -193,12 +194,16 @@ export function freeKickResults(
   const playAgain = casualButton('PLAY AGAIN', again);
   actions.append(playAgain);
   if (!unranked) actions.append(post);
-  for (const { label, entry } of unranked
-    ? [{ label: 'CUSTOM GAME', entry: 'freekick-practice' }]
-    : [
-        { label: 'CUSTOM GAME', entry: 'freekick-practice' },
-        { label: 'CREATE', entry: 'freekick-playground' },
-      ]) {
+  if (returnToSearch)
+    actions.append(casualButton('BACK TO SEARCH', returnToSearch, true));
+  for (const { label, entry } of returnToSearch
+    ? []
+    : unranked
+      ? [{ label: 'CUSTOM GAME', entry: 'freekick-practice' }]
+      : [
+          { label: 'CUSTOM GAME', entry: 'freekick-practice' },
+          { label: 'CREATE', entry: 'freekick-playground' },
+        ]) {
     const link = document.createElement('a');
     link.className = 'casual-button secondary';
     if (entry === 'freekick-playground')
@@ -301,18 +306,20 @@ export function freeKickResults(
     }
     if (!closed) await board?.refresh();
   }
-  const community = communityJoin(screen.element);
+  const community = returnToSearch ? null : communityJoin(screen.element);
   const dismissPrompt =
     custom && challenge.won && stats.goals > 0
       ? showPlaygroundPrompt(playAgain)
       : undefined;
-  if (unranked) status.textContent = 'Custom game · not ranked';
+  if (returnToSearch)
+    status.textContent = 'Practice Bot · Looking for an opponent…';
+  else if (unranked) status.textContent = 'Custom game · not ranked';
   else void save();
   return {
     destroy() {
       closed = true;
       dismissPrompt?.();
-      community.destroy();
+      community?.destroy();
       screen.destroy();
     },
   };
