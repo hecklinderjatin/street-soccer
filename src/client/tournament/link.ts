@@ -112,7 +112,8 @@ export class TournamentLink {
     if (v.awaySec !== null) return `OPPONENT AWAY: YOU WIN IN ${v.awaySec}S`;
     // (Their turn is done here, but the server hasn't answered yet.)
     if (this.queue.length || v.turn !== 'wait') return 'SENDING...';
-    if (v.status === 'dive') return `THEY ARE SAVING YOUR SHOT  ${v.secondsLeft}S`;
+    if (v.status === 'dive')
+      return `THEY ARE SAVING YOUR SHOT  ${v.secondsLeft}S`;
     if (v.status === 'shoot') return `THEY ARE SHOOTING  ${v.secondsLeft}S`;
     return '';
   }

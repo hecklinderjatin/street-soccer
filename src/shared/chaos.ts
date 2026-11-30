@@ -42,19 +42,14 @@ export function chaosRules(
   >
 ): ChaosRules {
   // Target Practice has no goals: both end walls are solid at any height.
-  if (config.mode !== 'casual' && config.dailyMode === 'target')
+  if (config.dailyMode === 'target')
     return {
       ...NORMAL_RULES,
       pitch: TARGET_PITCH,
       movement: TARGET.movement,
       power: TARGET.power,
     };
-  if (
-    config.mode === 'casual' ||
-    config.dailyMode !== 'chaos' ||
-    !config.chaosEffect
-  )
-    return NORMAL_RULES;
+  if (config.dailyMode !== 'chaos' || !config.chaosEffect) return NORMAL_RULES;
   const effect = config.chaosEffect,
     strength = config.chaosStrength ?? 100,
     scale = strength / 100;

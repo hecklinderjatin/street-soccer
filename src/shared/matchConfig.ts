@@ -21,6 +21,9 @@ export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   locked: false,
 };
 
+// Daily modes a Custom game can also play, unranked (shared/custom.ts).
+export const CUSTOM_DAILY_MODES = ['chaos', 'turndown', 'target'] as const;
+
 // Match lengths a moderator can pick (seconds).
 export const DURATION_CHOICES: readonly number[] = Array.from(
   {
@@ -78,9 +81,15 @@ function parseTeam(value: unknown): TeamSetup | string {
 export function parseMatchConfig(value: unknown): MatchConfig | string {
   if (typeof value !== 'object' || value === null) return 'no settings';
   const casual = Reflect.get(value, 'mode') === 'casual';
-  const rawDaily = casual ? undefined : Reflect.get(value, 'dailyMode');
-  const dailyMode = parseDailyMode(rawDaily);
-  if (rawDaily !== undefined && !dailyMode) return 'unknown daily challenge';
+  const rawDaily = Reflect.get(value, 'dailyMode');
+  const parsedDaily = parseDailyMode(rawDaily);
+  if (rawDaily !== undefined && !parsedDaily) return 'unknown daily challenge';
+  // A Custom game (unranked) may play Chaos, Turndown or Target; the other
+  // daily modes are challenges only.
+  const dailyMode =
+    casual && !CUSTOM_DAILY_MODES.some((mode) => mode === parsedDaily)
+      ? undefined
+      : parsedDaily;
   const difficulty = pick(DIFFICULTIES, Reflect.get(value, 'difficulty'));
   if (!difficulty) return 'unknown difficulty';
   const durationSec = wholeIn(

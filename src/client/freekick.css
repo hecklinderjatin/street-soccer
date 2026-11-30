@@ -1,4 +1,6 @@
 @import './freekick/infoOverlay.css';
+@import './freekick/hud.css';
+@import './tournament/tournament.css';
 
 html,
 body {
@@ -270,7 +272,9 @@ body {
   padding: 16px 18px;
   gap: 10px;
   color: #fff1e8;
-  font: 13px/1.5 ui-monospace, monospace;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
 }
 .playground-prompt:not([open]) {
   display: none;

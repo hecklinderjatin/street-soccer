@@ -12,6 +12,7 @@ type InfoState = {
   metres: number;
   lives: number;
   practice: boolean;
+  custom: boolean; // a Custom game run: full rules, never ranked
   saving: boolean;
   intro: boolean;
   challenge: FreeKickChallengeConfig;
@@ -257,7 +258,7 @@ export function createFreeKickInfo(
     if (penalty && (!practice || saving)) {
       add(
         'Save a penalty',
-        'Swipe as they kick. A longer swipe dives further. Angle up for a high dive or swipe straight up to jump.',
+        'Swipe as they kick. A longer swipe dives further. Angle it slightly up for a high dive into the top corners, or swipe straight up to jump.',
         '↑'
       );
       add(
@@ -333,8 +334,12 @@ export function createFreeKickInfo(
       );
       find('[data-ranking-period]').textContent = state.practice
         ? 'Unranked practice'
-        : '7-day leaderboard';
-      find('[data-ranking-kind]').textContent = content.ranking;
+        : state.custom
+          ? 'Custom game'
+          : '7-day leaderboard';
+      find('[data-ranking-kind]').textContent = state.custom
+        ? 'Unranked'
+        : content.ranking;
       if (!first) updateGuide(state);
       start.textContent = state.intro ? 'Start game' : 'Resume';
       play.textContent = state.intro ? 'Play' : 'Resume';

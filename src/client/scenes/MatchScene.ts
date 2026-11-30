@@ -579,6 +579,7 @@ export class MatchScene extends Phaser.Scene {
         personalBest: false,
       },
       mission: '',
+      shots: 0,
       rampage: null,
       goalDetail: '',
       goalRecord: '',
@@ -2067,7 +2068,7 @@ export class MatchScene extends Phaser.Scene {
   }
 
   private get practice() {
-    return this.config.dailyMode === 'target' && this.config.mode !== 'casual';
+    return this.config.dailyMode === 'target';
   }
 
   private resetForKickoff() {
@@ -2433,6 +2434,7 @@ export class MatchScene extends Phaser.Scene {
                 : this.config.dailyMode === 'target'
                   ? `SHOTS ${this.stats.shots}`
                   : '';
+    s.shots = this.stats.shots;
     s.goalCelebration = {
       active: this.flow.phase === 'goal',
       age: this.flow.phaseTime,

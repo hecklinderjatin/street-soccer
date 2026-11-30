@@ -3,15 +3,20 @@ import { context, reddit } from '@devvit/web/server';
 import { postType } from '../../shared/postType';
 import {
   parseDive,
+  parseFriendlyCode,
   parseStrike,
   parseTournament,
   type MatchAction,
 } from '../../shared/tournament';
 import {
+  cancelFriendly,
   findMatch,
+  hostFriendly,
+  joinFriendly,
   leaveQueue,
   playMatch,
   tournamentLeaders,
+  waitFriendly,
 } from '../core/tournament';
 
 export const tournamentApi = new Hono();
@@ -70,6 +75,31 @@ tournamentApi.post('/sync', async (c) => {
     if (action === 'cancel') {
       await leaveQueue(context.postId!, username);
       return c.json({ state: 'idle' });
+    }
+    // Friendlies: host (a new code), wait on it, join one, or cancel it.
+    if (action === 'friend-host')
+      return c.json(await hostFriendly(context.postId!, username));
+    if (
+      action === 'friend-wait' ||
+      action === 'friend-join' ||
+      action === 'friend-cancel'
+    ) {
+      const code = parseFriendlyCode(Reflect.get(body, 'code'));
+      if (!code) return c.json({ error: 'Enter the 5-character code' }, 400);
+      if (action === 'friend-wait')
+        return c.json(await waitFriendly(context.postId!, username, code));
+      if (action === 'friend-cancel') {
+        await cancelFriendly(context.postId!, username, code);
+        return c.json({ state: 'idle' });
+      }
+      try {
+        return c.json(await joinFriendly(context.postId!, username, code));
+      } catch (error) {
+        return c.json(
+          { error: error instanceof Error ? error.message : 'Could not join' },
+          400
+        );
+      }
     }
     const id: unknown = Reflect.get(body, 'id');
     const parsed = readAction(body);

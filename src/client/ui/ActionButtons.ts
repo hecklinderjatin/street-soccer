@@ -36,10 +36,15 @@ const SWIPE_NAMES: Record<string, readonly string[]> = {
 const SWIPE_SHOWN = 0.1;
 
 const BUTTON_RADIUS = 18 * PX;
-export const TOUCH_PASS_BUTTON = { x: VIEW.width - 314, y: VIEW.height - 120 };
+// Touch: two round buttons, each inside a ring that carries its swipe
+// arrows. SHOOT (the main action) is gold and larger; PASS is cream.
+const TOUCH_RADIUS: Record<ButtonId, number> = { 1: 58, 2: 72 };
+const TOUCH_RING_GAP = 22; // ring radius beyond the button
+export const TOUCH_PASS_BUTTON = { x: VIEW.width - 340, y: VIEW.height - 128 };
+const TOUCH_SHOOT_BUTTON = { x: VIEW.width - 134, y: VIEW.height - 170 };
 export const TOUCH_KICKOFF_HINT = {
   x: TOUCH_PASS_BUTTON.x,
-  y: TOUCH_PASS_BUTTON.y - BUTTON_RADIUS - 30,
+  y: TOUCH_PASS_BUTTON.y - TOUCH_RADIUS[1] - TOUCH_RING_GAP - 34,
 };
 
 export const ACTION_COLORS: Record<string, number> = {
@@ -52,16 +57,20 @@ export const ACTION_COLORS: Record<string, number> = {
   DIVE: PAL.yellow,
 };
 
+const CREAM = 0xf5f7ed;
+const KICKOFF_GOLD = 0xf5b82e;
 const TOUCH_ACTION_COLORS: Record<string, number> = {
-  PASS: 0x83e9b9,
-  SHOOT: 0xff98a6,
+  PASS: CREAM,
+  SHOOT: KICKOFF_GOLD,
   TACKLE: 0xffc97a,
   SWITCH: 0x9dcfff,
-  THROW: 0x83e9b9,
-  KICK: 0xff98a6,
+  THROW: CREAM,
+  KICK: KICKOFF_GOLD,
   DIVE: 0xffe370,
 };
-const KICKOFF_YELLOW = 0xfff52b;
+// Strikes fill their button gold (dark label); everything else is a dark
+// disc outlined in its colour.
+const TOUCH_FILLED = new Set(['SHOOT', 'KICK']);
 
 type Button = {
   id: ButtonId;
@@ -69,8 +78,11 @@ type Button = {
   y: number;
   radius: number; // screen px
   disc: Phaser.GameObjects.Image;
+  ring: Phaser.GameObjects.Image | null; // touch: the swipe ring
   label: Phaser.GameObjects.BitmapText | HTMLElement;
   swipeLabels: Phaser.GameObjects.BitmapText[];
+  touchSwipeLabels: HTMLElement[];
+  filled: boolean; // touch: drawn as a gold strike button
   pointerId: number | null;
   downX: number; // where the thumb went down (for swipes)
   downY: number;
@@ -113,8 +125,8 @@ export class ActionButtons {
       this.makeButton(
         scene,
         2,
-        VIEW.width - 136,
-        VIEW.height - (touchLayer ? 170 : 196)
+        touchLayer ? TOUCH_SHOOT_BUTTON.x : VIEW.width - 136,
+        touchLayer ? TOUCH_SHOOT_BUTTON.y : VIEW.height - 196
       ),
     ];
     scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -129,16 +141,21 @@ export class ActionButtons {
       const action = b.id === 1 ? context.b1 : context.b2;
       const accent = this.touchLayer
         ? kickoff && action === 'PASS'
-          ? KICKOFF_YELLOW
+          ? KICKOFF_GOLD
           : (TOUCH_ACTION_COLORS[action] ?? PAL.white)
         : (ACTION_COLORS[action] ?? PAL.darkGray);
       b.action = action;
-      if (accent !== b.accent) {
+      const filled = this.touchLayer !== undefined && TOUCH_FILLED.has(action);
+      if (accent !== b.accent || filled !== b.filled) {
         b.accent = accent;
+        b.filled = filled;
         if (this.touchLayer)
-          b.disc.setTexture(this.touchDisc(b.disc.scene, accent));
+          b.disc.setTexture(
+            this.touchDisc(b.disc.scene, b.radius, accent, filled)
+          );
         else b.disc.setTint(accent);
-        if (b.label instanceof HTMLElement) b.label.style.color = hex(accent);
+        if (b.label instanceof HTMLElement)
+          b.label.style.color = filled ? '#231703' : hex(accent);
       }
       const shown = this.drawSwipeHints(b, SWIPE_NAMES[action]) ?? action;
       if (shown !== b.shown) {
@@ -148,6 +165,7 @@ export class ActionButtons {
       }
       // No action (Target Practice has only SHOOT): no button.
       b.disc.setVisible(action !== '');
+      b.ring?.setVisible(action !== '');
       if (b.label instanceof HTMLElement && b.label.hidden !== !action)
         b.label.hidden = !action;
       const pressed = b.pointerId !== null || this.controls.isHeld(b.id);
@@ -200,7 +218,19 @@ export class ActionButtons {
       const name = names?.[i];
       const label = b.swipeLabels[i];
       if (label && pressed && name && label.text !== name) label.setText(name);
-      label?.setVisible(pressed).setTint(chosen ? PAL.yellow : PAL.white);
+      label
+        ?.setVisible(pressed && !this.touchLayer)
+        .setTint(chosen ? PAL.yellow : PAL.white);
+      // Touch: the swipe names stay on show around the ring and light up
+      // gold when chosen.
+      const touchLabel = b.touchSwipeLabels[i];
+      if (touchLabel) {
+        const shown = name !== undefined && b.action !== '';
+        if (touchLabel.hidden === shown) touchLabel.hidden = !shown;
+        if (name && touchLabel.textContent !== name)
+          touchLabel.textContent = name;
+        touchLabel.toggleAttribute('data-chosen', chosen);
+      }
       if (!name) return;
       if (amount >= strongest) {
         strongest = amount;
@@ -214,7 +244,7 @@ export class ActionButtons {
       const px = -s.dy;
       const py = s.dx;
       g.fillStyle(
-        chosen ? PAL.yellow : this.touchLayer ? b.accent : PAL.white,
+        chosen ? PAL.yellow : this.touchLayer ? CREAM : PAL.white,
         pressed || this.touchLayer ? 0.95 : 0.35
       );
       g.fillTriangle(
@@ -243,9 +273,23 @@ export class ActionButtons {
     x: number,
     y: number
   ): Button {
-    const radius = BUTTON_RADIUS;
+    const radius = this.touchLayer ? TOUCH_RADIUS[id] : BUTTON_RADIUS;
+    const ring = this.touchLayer
+      ? scene.add.image(
+          x,
+          y,
+          createHudDisc(
+            scene,
+            `touch-action-ring-${radius}`,
+            radius + TOUCH_RING_GAP,
+            '#090e1466',
+            '#f5f7ed80',
+            2
+          )
+        )
+      : null;
     const disc = this.touchLayer
-      ? scene.add.image(x, y, this.touchDisc(scene, PAL.white))
+      ? scene.add.image(x, y, this.touchDisc(scene, radius, CREAM, false))
       : scene.add
           .image(x, y, createButtonTexture(scene, radius / PX))
           .setScale(PX)
@@ -268,14 +312,32 @@ export class ActionButtons {
         .setDepth(2)
         .setVisible(false);
     });
+    const layer = this.touchLayer;
+    const touchSwipeLabels = layer
+      ? SWIPES.map(({ dx, dy }) => {
+          // Up/down names sit beyond the ring; left/right ones above their
+          // arrow, inside the screen edge.
+          const r = dx === 0 ? radius + TOUCH_RING_GAP + 14 : radius + 12;
+          const tag = document.createElement('span');
+          tag.className = 'touch-swipe-label';
+          tag.style.left = `${x + dx * r}px`;
+          tag.style.top = `${y + dy * r - (dx === 0 ? 0 : 30)}px`;
+          tag.hidden = true;
+          layer.append(tag);
+          return tag;
+        })
+      : [];
     return {
       id,
       x,
       y,
       radius,
       disc,
+      ring,
       label,
       swipeLabels,
+      touchSwipeLabels,
+      filled: false,
       pointerId: null,
       downX: x,
       downY: y,
@@ -294,15 +356,29 @@ export class ActionButtons {
     return label;
   }
 
-  private touchDisc(scene: Phaser.Scene, accent: number) {
-    return createHudDisc(
-      scene,
-      `touch-action-${accent}`,
-      BUTTON_RADIUS,
-      '#10171cf2',
-      hex(accent),
-      3
-    );
+  private touchDisc(
+    scene: Phaser.Scene,
+    radius: number,
+    accent: number,
+    filled: boolean
+  ) {
+    return filled
+      ? createHudDisc(
+          scene,
+          `touch-action-filled-${radius}`,
+          radius,
+          hex(KICKOFF_GOLD),
+          '#ffdf8a',
+          3
+        )
+      : createHudDisc(
+          scene,
+          `touch-action-${radius}-${accent}`,
+          radius,
+          '#1a222bf2',
+          hex(accent),
+          3
+        );
   }
 
   private onDown(pointer: Phaser.Input.Pointer) {

@@ -104,6 +104,9 @@ export type Match = {
   last: Pair<PlayedKick> | null; // the last round, by shooter
   winner: Side | null;
   reason: 'score' | 'away' | null;
+  // A friendly (user request, 2026-11-30): two players joined by an invite
+  // code; it is never recorded on the leaderboard.
+  friendly?: boolean;
 };
 
 export type MatchAction =
@@ -116,10 +119,12 @@ export type MatchAction =
 export const newMatch = (
   id: string,
   players: Pair<string>,
-  now: number
+  now: number,
+  friendly = false
 ): Match => ({
   id,
   players,
+  ...(friendly ? { friendly: true } : {}),
   status: 'ready',
   ready: [false, false],
   seen: [now, now],
@@ -222,10 +227,7 @@ export function tournamentReplay(strike: Strike, dive: Dive | null) {
 export const judgedDive = (dive: Dive): Dive =>
   dive.at < -FK.penaltyEarlySec ? { ...dive, spent: true } : dive;
 
-export const tournamentOutcome = (
-  strike: Strike,
-  dive: Dive | null
-): Outcome =>
+export const tournamentOutcome = (strike: Strike, dive: Dive | null): Outcome =>
   playToEnd(tournamentReplay(strike, dive)).outcome ?? 'wide';
 
 // One check-in from `side`: first whatever time has decided, then its action.
@@ -327,6 +329,7 @@ export type MatchView = {
   awaySec: number | null;
   won: boolean | null;
   reason: Match['reason'];
+  friendly: boolean;
 };
 
 export function matchView(match: Match, side: Side, now: number): MatchView {
@@ -358,6 +361,7 @@ export function matchView(match: Match, side: Side, now: number): MatchView {
         : null,
     won: match.status === 'done' ? match.winner === side : null,
     reason: match.reason,
+    friendly: match.friendly === true,
   };
 }
 
@@ -386,7 +390,9 @@ export function parseStrike(raw: unknown): Strike | null {
 export function parseDive(raw: unknown): Dive | null {
   if (!raw || typeof raw !== 'object') return null;
   const at = within(Reflect.get(raw, 'at'), -3, 2);
-  const side = ([-1, 0, 1] as const).find((s) => s === Reflect.get(raw, 'side'));
+  const side = ([-1, 0, 1] as const).find(
+    (s) => s === Reflect.get(raw, 'side')
+  );
   const reach = within(
     Reflect.get(raw, 'reach'),
     0,
@@ -408,11 +414,16 @@ export function parseDive(raw: unknown): Dive | null {
 // ---- The leaderboard --------------------------------------------------------
 
 export type TournamentRecord = {
+  points: number; // winPoints a win, lossPoints a finished loss
   wins: number;
   played: number;
   diff: number; // goals scored less goals let in
   saves: number;
 };
+
+// Leaderboard points for one finished match.
+export const matchPoints = (won: boolean, reason: Match['reason']) =>
+  won ? T.winPoints : reason === 'away' ? 0 : T.lossPoints;
 export type TournamentLeader = TournamentRecord & {
   rank: number;
   username: string;
@@ -423,6 +434,7 @@ export type TournamentBoard = {
 };
 
 const compare = (a: TournamentRecord, b: TournamentRecord) =>
+  b.points - a.points ||
   b.wins - a.wins ||
   b.wins / Math.max(1, b.played) - a.wins / Math.max(1, a.played) ||
   b.diff - a.diff ||
@@ -448,14 +460,30 @@ export function rankTournament(
   };
 }
 
-// Who a finished match counts for: only a day's first matches, and one win a
-// day over the same opponent.
-export type DayLog = { played: number; beaten: string[] };
-export const countsFor = (log: DayLog, won: boolean, opponent: string) =>
-  log.played < T.dailyMatches && !(won && log.beaten.includes(opponent));
+// Who a finished match counts for: only a day's first matches, and at most
+// matchesPerOpponent of them against the same player.
+export type DayLog = { played: number; vs: Record<string, number> };
+export const countsFor = (log: DayLog, opponent: string) =>
+  log.played < T.dailyMatches && (log.vs[opponent] ?? 0) < T.matchesPerOpponent;
+
+// A friendly's invite code: letters and digits that can't be mistaken for
+// each other.
+export const FRIENDLY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const parseFriendlyCode = (raw: unknown) => {
+  if (typeof raw !== 'string') return null;
+  const code = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  return code.length === T.friendlyCodeLength &&
+    [...code].every((c) => FRIENDLY_CODE_CHARS.includes(c))
+    ? code
+    : null;
+};
 
 export type PlayResponse =
   | { state: 'waiting' }
+  | { state: 'friend'; code: string } // hosting a friendly, not yet joined
   | { state: 'closed' }
   | { state: 'idle' }
   | { state: 'match'; match: MatchView; counted?: boolean };

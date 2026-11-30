@@ -13,6 +13,8 @@ import { previewAtlasFrames } from '../art/playerSheets';
 import { startingConfig, freeKickChallenge } from '../challenge';
 import { releaseEarlyDownloads, withEarlyDownloads } from '../earlyAssets';
 import { endlessFreeKick } from '../../shared/freeKickChallenge';
+import { parseTournament, tournamentKickConfig } from '../../shared/tournament';
+import { botDive } from './penalty';
 import { PAL } from '../ui/palette';
 import { KickCamera } from './KickCamera';
 import { kickerFrame, runupShares } from './kickerFrames';
@@ -118,7 +120,11 @@ class FreeKickPreviewScene extends Phaser.Scene {
   }
 
   private nextKick() {
-    const config = freeKickChallenge();
+    // A Tournament post shows its own shootout: penalties, the keeper diving.
+    const post = freeKickChallenge();
+    const config = parseTournament(context?.postData)
+      ? tournamentKickConfig(post.kicker, post.wall)
+      : post;
     this.setup = postKick(
       config,
       config.mode === 'shrink' || config.mode === 'target'
@@ -133,7 +139,8 @@ class FreeKickPreviewScene extends Phaser.Scene {
     this.strike = this.setup.aim?.strike ?? {
       contact,
       power: band ? (band.lo + band.hi) / 2 : FK.defaultPower,
-      targetY: GOAL_Y + (this.attempt % 2 ? -1 : 1) * this.setup.goal.half * 0.7,
+      targetY:
+        GOAL_Y + (this.attempt % 2 ? -1 : 1) * this.setup.goal.half * 0.7,
     };
     this.play = null;
     this.acc = 0;
@@ -148,12 +155,21 @@ class FreeKickPreviewScene extends Phaser.Scene {
     if (!this.stage) return;
     const dt = Math.min(0.05, deltaMs / 1000);
     this.clock += dt;
-    if (!this.play && this.stage.hasCast() && this.clock >= this.nextAt)
+    if (!this.play && this.stage.hasCast() && this.clock >= this.nextAt) {
       this.play = startPlay(
         this.setup,
         { ...this.strike, at: this.clock },
         Math.random
       );
+      // A penalty keeper only moves on its dive: the computer's, as in play.
+      if (this.setup.penalty)
+        this.play.dive = botDive(
+          'normal',
+          this.setup,
+          this.strike,
+          Math.random
+        );
+    }
     if (this.play && this.resultAt === null) {
       this.acc += dt;
       while (this.acc >= STEP && this.play.outcome === null) {

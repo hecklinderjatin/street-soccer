@@ -21,7 +21,13 @@ export function buildMatchDetails(config: MatchConfig, type: PostType) {
   const target = mode === 'target';
   const casual = config.mode === 'casual';
   page.querySelector('p')!.textContent = [
-    casual ? 'Custom' : mode ? DAILY_LABEL[mode] : POST_TYPE_LABEL[type],
+    casual
+      ? mode
+        ? `Custom ${DAILY_LABEL[mode]}`
+        : 'Custom'
+      : mode
+        ? DAILY_LABEL[mode]
+        : POST_TYPE_LABEL[type],
     casual ? 'Unranked' : 'Ranked match',
   ].join(' · ');
   const board = page.querySelector('.brief-scoreboard')!;

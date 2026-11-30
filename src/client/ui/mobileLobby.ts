@@ -14,9 +14,12 @@ import { formatClock } from '../../shared/matchConfig';
 import { DIFFICULTY_LABEL, type MatchConfig } from '../../shared/types';
 import { chaosLabel } from '../../shared/chaos';
 import {
+  customGameButton,
   gamesPlayed,
   postLeaderboardRow,
+  postStats,
   previewBrand,
+  type PostStat,
   setGamesPlayed,
   titleCase,
 } from './postPreview';
@@ -41,7 +44,7 @@ export function createMobileLobby(
     ${previewBrand}
     <div class="mobile-lobby-details post-details">
       <div class="post-category"></div><h1 class="post-title"></h1>
-      <p class="post-settings"></p>
+      <div class="post-settings"><p class="post-teams"></p></div>
       <div class="post-actions"><button class="mobile-play"></button></div>
       <footer class="post-footer">${gamesPlayed}<button class="mobile-more"></button></footer>
     </div>
@@ -69,22 +72,26 @@ export function createMobileLobby(
     ? playerName()
     : `${config.home.name} vs ${config.away.name}`;
   const limits = survivalLimits(config);
-  const score =
-    mode === 'survival'
-      ? `${limits.goals} goals · ${limits.conceded} lives`
-      : `${config.startGoalsFor ?? 0}–${config.startGoalsAgainst}`;
-  get('.post-settings').textContent = [
-    teams,
-    !casual && !target && score,
-    !casual && formatClock(config.durationSec),
-    !casual &&
-      !target &&
-      mode !== 'survival' &&
-      titleCase(DIFFICULTY_LABEL[config.difficulty]),
-    chaosLabel(config),
-  ]
+  const stats: PostStat[] = [];
+  if (!casual) {
+    if (mode === 'survival')
+      stats.push(
+        ['Goals', String(limits.goals)],
+        ['Lives', String(limits.conceded)]
+      );
+    else if (!target)
+      stats.push([
+        'Score',
+        `${config.startGoalsFor ?? 0}–${config.startGoalsAgainst}`,
+      ]);
+    stats.push(['Time', formatClock(config.durationSec)]);
+    if (!target && mode !== 'survival')
+      stats.push(['Level', titleCase(DIFFICULTY_LABEL[config.difficulty])]);
+  }
+  get('.post-teams').textContent = [teams, chaosLabel(config)]
     .filter(Boolean)
     .join(' · ');
+  get('.post-settings').append(postStats(stats));
   get('.mobile-play').textContent = casual
     ? 'Play Custom'
     : type === 'classic'
@@ -92,7 +99,7 @@ export function createMobileLobby(
       : 'Play Challenge';
   if (!casual) {
     const custom = document.createElement('button');
-    custom.textContent = 'Play Custom';
+    customGameButton(custom);
     custom.addEventListener('click', onCasual);
     get('.post-actions').append(custom);
   }

@@ -1,8 +1,9 @@
-@import "./ui/matchBriefing.css";
-@import "./ui/desktopMatchMenu.css";
-@import "./ui/touchMatchHud.css";
-@import "./ui/postPreview.css";
-@import "./ui/neonResults.css";
+@import './ui/matchBriefing.css';
+@import './ui/desktopMatchMenu.css';
+@import './ui/touchMatchHud.css';
+@import './ui/postPreview.css';
+@import './ui/customScreen.css';
+@import './ui/neonResults.css';
 @import './ui/communityJoin.css';
 
 html,
@@ -83,7 +84,9 @@ body {
   border-top: 3px solid #ffa300;
   background: #0c192a;
   text-align: center;
-  font: 14px/1.4 ui-monospace, monospace;
+  font:
+    14px/1.4 ui-monospace,
+    monospace;
 }
 .launch-error h1 {
   margin: 0 0 16px;
@@ -439,7 +442,8 @@ body {
 }
 #mobile-lobby.is-casual .preview-actions {
   grid-template-columns: 1fr;
-}#mobile-lobby.is-casual .mobile-lobby-details {
+}
+#mobile-lobby.is-casual .mobile-lobby-details {
   padding-top: 24px;
 }
 .mobile-board-modal {
@@ -1093,7 +1097,8 @@ body {
   .results-actions:has(.community-join-button:not([hidden])) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .results-actions:not(:has(.community-join-button:not([hidden]))) > :first-child {
+  .results-actions:not(:has(.community-join-button:not([hidden])))
+    > :first-child {
     grid-column: auto;
   }
 }
@@ -1466,17 +1471,23 @@ body {
 .match-results-score-first .results-panel .results-actions {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.match-results-score-first .results-actions:not(:has(.community-join-button:not([hidden]))) > :first-child {
+.match-results-score-first
+  .results-actions:not(:has(.community-join-button:not([hidden])))
+  > :first-child {
   grid-column: auto;
 }
-.match-results-score-first .results-actions:not(:has(.community-join-button:not([hidden]))) > :nth-child(3) {
+.match-results-score-first
+  .results-actions:not(:has(.community-join-button:not([hidden])))
+  > :nth-child(3) {
   grid-column: 1 / -1;
 }
 @media (min-width: 600px) and (min-aspect-ratio: 1/1) {
   .match-results-score-first .results-panel {
     max-width: 1000px;
   }
-  .match-results-score-first .results-panel[data-mode='ranked'] .results-content {
+  .match-results-score-first
+    .results-panel[data-mode='ranked']
+    .results-content {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
     align-items: start;
     gap: 24px;

@@ -1,80 +1,147 @@
-.results-actions > .casual-button.community-join-button {
+/* Join the community: the results card's button, its note and status, and
+   the failure dialog, in the post preview's look (Jersey 10, gold and cream,
+   square 2 px edges, hard drop shadows). */
+.results-screen
+  .results-panel
+  .results-actions
+  > .casual-button.community-join-button {
   min-width: 0;
-  color: #0a1526;
-  background: #29adff;
-  border-color: #7fd3ff;
-  border-bottom-color: #17699d;
+  border: 2px solid var(--gold);
+  border-radius: 0;
+  color: var(--gold);
+  background: #090e1499;
+  box-shadow: 0 3px #0009;
+  font: 400 19px/1.1 var(--arcade-display);
+  text-transform: uppercase;
+}
+.results-screen
+  .results-panel
+  .results-actions
+  > .casual-button.community-join-button::before {
+  content: '+ ';
+}
+.results-screen
+  .results-panel
+  .results-actions
+  > .casual-button.community-join-button:disabled {
+  border-color: #f5f7ed66;
+  color: #f5f7edb3;
 }
 .results-actions > .community-join-button[hidden] {
   display: none !important;
 }
-.community-join-status {
+.community-join-status,
+.community-join-note {
   margin: 0;
-  color: #a8b9cd;
-  font:
-    12px/1.5 ui-monospace,
-    monospace;
+  color: #f5f7edb3;
+  font: 400 15px/1.3 var(--arcade-display);
   text-align: center;
   overflow-wrap: anywhere;
+}
+.community-join-status {
+  color: #f5f7ed;
+  font-size: 17px;
 }
 .community-join-status:empty {
   display: none;
 }
 .community-join-status.is-success {
-  color: #b7efca;
+  color: var(--gold);
 }
-.community-join-note {
-  margin: 0;
-  color: #a8b9cd;
-  font:
-    11px/1.5 ui-monospace,
-    monospace;
-  text-align: center;
-}
+
 .community-join-dialog {
   box-sizing: border-box;
-  width: min(520px, calc(100vw - 24px));
+  width: min(440px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   overflow: auto;
-  padding: 24px;
-  border: 2px solid #3c5877;
-  border-top: 4px solid #ffec27;
+  padding: 20px 22px;
+  border: 2px solid var(--gold);
   border-radius: 0;
-  background: #0a1526;
-  color: #fff1e8;
-  box-shadow: 8px 8px 0 #0008;
-  font:
-    14px/1.6 ui-monospace,
-    monospace;
+  background: #0d1218;
+  color: #f5f7ed;
+  box-shadow: 4px 4px #0008;
+  font: 400 17px/1.35 var(--arcade-display);
   text-align: center;
 }
 .community-join-dialog::backdrop {
-  background: #030914cc;
+  background: #06090c8c;
+}
+/* Readable text in Jersey 10, not the 5×7 pixel lettering. */
+.community-join-dialog .lobby-readable {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  display: inline;
+  font: inherit;
+  color: inherit;
+}
+.community-join-dialog .lobby-pixel {
+  display: none;
 }
 .community-join-dialog h2 {
-  margin: 0 0 20px;
-  font-size: 17px;
-  color: #ffec27;
+  margin: 0 0 10px;
+  color: var(--gold);
+  font: 400 34px/1 var(--arcade-display);
+  text-transform: uppercase;
+  text-shadow: 2px 2px #10150c;
 }
 .community-join-dialog p {
-  color: #a8b9cd;
+  margin: 0;
+  color: #f5f7edcc;
 }
 .community-join-dialog-actions {
   display: grid;
-  gap: 12px;
-  margin-top: 24px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 8px;
+  margin-top: 18px;
 }
 .community-join-dialog-actions .casual-button {
   width: 100%;
   min-width: 0;
+  min-height: 44px;
+  padding: 6px;
+  border: 2px solid #f5f7ed;
+  border-radius: 0;
+  color: #f5f7ed;
+  background: #090e1466;
+  box-shadow: 0 3px #0009;
+  font: 400 18px/1.1 var(--arcade-display);
+  text-transform: uppercase;
+}
+/* Try again: the gold primary, full width. */
+.community-join-dialog-actions .casual-button:first-child {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  border-color: #ffdf8a;
+  color: #231703;
+  background: var(--gold);
+  box-shadow: 0 3px #9a6a12;
+  font-size: 22px;
+}
+.community-join-dialog-actions .casual-button:active {
+  transform: translateY(3px);
+  box-shadow: none;
 }
 .community-join-dialog-actions .casual-button:focus-visible {
-  outline: 3px solid #ffec27;
-  outline-offset: 3px;
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.community-join-dialog-actions .casual-button:first-child:focus-visible {
+  outline-color: #f5f7ed;
+}
+@media (hover: hover) {
+  .community-join-dialog-actions .casual-button:first-child:hover {
+    background: #ffd062;
+  }
 }
 @media (max-height: 400px) {
   .community-join-dialog {
-    padding: 16px;
+    padding: 14px 16px;
+  }
+  .community-join-dialog h2 {
+    font-size: 28px;
   }
   .community-join-dialog-actions {
     gap: 8px;

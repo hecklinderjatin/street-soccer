@@ -2,8 +2,11 @@ import { watchVisiblePreview } from '../ui/visiblePreview';
 import { startFreeKickPreviewDownloads } from '../earlyAssets';
 import { context, requestExpandedMode } from '@devvit/web/client';
 import {
+  customGameButton,
   gamesPlayed,
+  postStats,
   previewBrand,
+  type PostStat,
   setGamesPlayed,
   titleCase,
 } from '../ui/postPreview';
@@ -19,7 +22,7 @@ const FREE_KICK_PREVIEW_DELAY_MS = 150;
 let stopPreview: (() => void) | undefined;
 let stopBoard: (() => void) | undefined;
 
-// The shared Playground kick offers Play and Create. Other Free Kick posts also offer Practice.
+// The shared Playground kick offers Play and Create. Other Free Kick posts also offer the Custom game (it replaced Practice).
 export function showFreeKickLobby() {
   const host = document.getElementById('game');
   if (!host) return;
@@ -44,22 +47,26 @@ export function showFreeKickLobby() {
           : infinity
             ? 'infinity'
             : 'challenge';
-  const lives = `${fk.lives} ${fk.lives === 1 ? 'life' : 'lives'}`;
   const difficulty = titleCase(
     DIFFICULTY_LABEL[custom?.difficulty ?? fk.difficulty]
   );
-  const settings = custom
-    ? [difficulty, `${custom.distanceM} m`, '1 goal']
+  const level: PostStat = [
+    'Level',
+    infinity && !custom ? 'Easy–Pro' : difficulty,
+  ];
+  const lives: PostStat = ['Lives', String(fk.lives)];
+  const stats: PostStat[] = custom
+    ? [level, ['Range', `${custom.distanceM} m`], ['Goals', '1']]
     : penalty
-      ? [
-          difficulty,
-          `${fk.goals} ${fk.goals === 1 ? 'penalty' : 'penalties'} each`,
-        ]
-      : infinity
-        ? ['Easy to Pro', lives]
-        : shrink || aim
-          ? [difficulty, lives]
-          : [difficulty, `${fk.distanceM} m`, `${fk.goals} goals`, lives];
+      ? [level, ['Kicks each', String(fk.goals)]]
+      : infinity || shrink || aim
+        ? [level, lives]
+        : [
+            level,
+            ['Range', `${fk.distanceM} m`],
+            ['Goals', String(fk.goals)],
+            lives,
+          ];
   const card = document.createElement('section');
   card.className = 'freekick-lobby post-preview';
   card.dataset.mode = mode;
@@ -69,16 +76,15 @@ export function showFreeKickLobby() {
     <div class="freekick-lobby-details mobile-lobby-details post-details">
       <div class="post-category">FREE KICK</div>
       <h1 class="post-title freekick-tagline">${penalty ? 'Penalty Shootout' : titleCase(mode)}</h1>
-      <p class="post-settings"></p>
+      <div class="post-settings"></div>
       <div class="post-actions">
         <a class="freekick-challenge mobile-play"></a>
-        <a class="freekick-practice"></a>
         <a class="freekick-playground"></a>
+        <a class="freekick-practice"></a>
       </div>
       <footer class="post-footer">${gamesPlayed}</footer>
     </div>`;
-  const metadata = card.querySelector('.post-settings');
-  if (metadata) metadata.textContent = settings.join(' · ');
+  card.querySelector('.post-settings')?.append(postStats(stats));
   if (custom) card.querySelector('.freekick-practice')?.remove();
   for (const [selector, text, entry] of [
     [
@@ -96,13 +102,14 @@ export function showFreeKickLobby() {
                 : 'PLAY CHALLENGE',
       infinity ? 'freekick-infinity' : 'freekick-challenge',
     ],
-    ['.freekick-practice', 'PRACTICE', 'freekick-practice'],
+    ['.freekick-practice', 'CUSTOM GAME', 'freekick-practice'],
     ['.freekick-playground', 'CREATE', 'freekick-playground'],
   ]) {
     const button = card.querySelector<HTMLAnchorElement>(selector ?? '');
     if (!button || !text || !entry) continue;
     button.href = `${entry}.html`;
-    button.textContent = text.split(' ').map(titleCase).join(' ');
+    if (selector === '.freekick-practice') customGameButton(button);
+    else button.textContent = text.split(' ').map(titleCase).join(' ');
     button.addEventListener('click', (event) => {
       if (!context?.postId) return;
       event.preventDefault();

@@ -206,7 +206,7 @@ try {
     assert.equal(await page.locator('.post-title').textContent(),
       mode === 'hold-lead' ? 'Shield' : mode === 'survival' ? 'Rampage' : 'Comeback');
     assert.ok((await page.locator('.post-settings').textContent()).includes(
-      mode === 'survival' ? '7 goals · 4 lives' : mode === 'hold-lead' ? '2–0' : '0–2'));
+      mode === 'survival' ? 'Goals7Lives4' : mode === 'hold-lead' ? '2–0' : '0–2'));
     const feed = await page
       .locator('#mobile-lobby')
       .evaluate((e) => ({ width: e.clientWidth, scroll: e.scrollWidth }));

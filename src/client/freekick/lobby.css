@@ -1,3 +1,4 @@
+@import '../tournament/tournament.css';
 #game.freekick-post {
   inset: 0;
   width: 100%;
@@ -20,7 +21,12 @@
 .freekick-preview {
   pointer-events: none;
   background:
-    radial-gradient(circle at 78% 14%, #fff3cb 0 3%, #ffedb529 3% 9%, transparent 9%),
+    radial-gradient(
+      circle at 78% 14%,
+      #fff3cb 0 3%,
+      #ffedb529 3% 9%,
+      transparent 9%
+    ),
     linear-gradient(
       #4a98d3 0%,
       #5ba9dd 18%,
@@ -143,36 +149,7 @@
   }
 }
 
-/* The Tournament's leaderboard on its feed card. */
-.tour-board h2 {
-  margin: 12px 0 4px;
-  color: #ffec27;
-  font-size: 12px;
-  font-weight: 400;
-}
-.tour-board ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tour-board li {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 3px 0;
-}
-.tour-board li strong {
-  color: #00e436;
-  font-weight: 400;
-}
-.tour-board p {
-  margin: 4px 0 0;
-  color: #c3cedd;
-  font-size: 12px;
-}
-.tour-board p:empty {
-  display: none;
-}
+/* The Tournament's leaderboard on its feed card: tournament/tournament.css. */
 .freekick-lobby[data-mode='tournament'] .freekick-mode-chip {
   background: #ffec27;
 }

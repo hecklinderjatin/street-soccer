@@ -25,7 +25,8 @@ export function freeKickResults(
   stats: FreeKickStats,
   records: FreeKickRecords,
   again: () => void,
-  challenge: { won: boolean; config: FreeKickChallengeConfig }
+  challenge: { won: boolean; config: FreeKickChallengeConfig },
+  unranked = false // a Custom game run: no save, board or score post
 ) {
   const custom = challenge.config.mode === 'custom';
   const infinity = endlessFreeKick(challenge.config); // endless: Shrink too
@@ -46,20 +47,20 @@ export function freeKickResults(
           ? challenge.won
             ? 'YOU WIN!'
             : 'YOU LOSE'
-        : challenge.won
-          ? 'CHALLENGE COMPLETE'
-          : 'CHALLENGE FAILED',
+          : challenge.won
+            ? 'CHALLENGE COMPLETE'
+            : 'CHALLENGE FAILED',
     custom
       ? `${stats.shots} ${stats.shots === 1 ? 'ATTEMPT' : 'ATTEMPTS'} · ${challenge.config.distanceM} M · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`
       : penalty
         ? `PENALTY SHOOTOUT · ${challenge.config.goals} EACH · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`
-      : challenge.config.mode === 'target'
-        ? `${stats.goals} TARGETS HIT · ${challenge.config.lives} LIVES`
-      : shrink
-        ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${shrinkLabel(stats.goals)}`
-      : infinity
-        ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${infinitySkill(stats.goals)}`
-        : `${challenge.config.goals} GOALS · ${challenge.config.lives} ${challenge.config.lives === 1 ? 'LIFE' : 'LIVES'} · ${challenge.config.distanceM} M · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`,
+        : challenge.config.mode === 'target'
+          ? `${stats.goals} TARGETS HIT · ${challenge.config.lives} LIVES`
+          : shrink
+            ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${shrinkLabel(stats.goals)}`
+            : infinity
+              ? `${stats.goals} GOALS · ${challenge.config.lives} LIVES · REACHED ${infinitySkill(stats.goals)}`
+              : `${challenge.config.goals} GOALS · ${challenge.config.lives} ${challenge.config.lives === 1 ? 'LIFE' : 'LIVES'} · ${challenge.config.distanceM} M · ${DIFFICULTY_LABEL[challenge.config.difficulty]}`,
     false,
     {
       compactBelow: 700,
@@ -74,10 +75,10 @@ export function freeKickResults(
   );
   screen.element.setAttribute('role', 'dialog');
   screen.panel.classList.add('results-panel');
-  screen.panel.dataset.mode = 'ranked';
+  screen.panel.dataset.mode = unranked ? 'casual' : 'ranked';
   screen.panel.style.setProperty(
     '--outcome',
-    infinity ? '#f5f7ed' : challenge.won ? '#79f0df' : '#ff8b9e'
+    infinity ? '#f5f7ed' : challenge.won ? 'var(--gold)' : '#ff8b9e'
   );
 
   const header = document.createElement('header');
@@ -90,13 +91,13 @@ export function freeKickResults(
     ? 'PLAYGROUND'
     : penalty
       ? 'PENALTY'
-    : challenge.config.mode === 'target'
-      ? 'TARGET'
-    : shrink
-      ? 'SHRINK'
-    : infinity
-      ? 'INFINITY'
-      : 'CHALLENGE';
+      : challenge.config.mode === 'target'
+        ? 'TARGET'
+        : shrink
+          ? 'SHRINK'
+          : infinity
+            ? 'INFINITY'
+            : 'CHALLENGE';
   header.append(mode, over);
 
   const content = document.createElement('div');
@@ -169,7 +170,7 @@ export function freeKickResults(
   statsSection.append(statsLabel, tiles);
   summary.append(statsSection);
   content.append(summary);
-  const board = freeKickResultsBoard();
+  const board = unranked ? null : freeKickResultsBoard();
   if (board) content.append(board.root);
 
   const actions = document.createElement('div');
@@ -190,11 +191,14 @@ export function freeKickResults(
   post.classList.add('results-post-score');
   post.disabled = true;
   const playAgain = casualButton('PLAY AGAIN', again);
-  actions.append(playAgain, post);
-  for (const { label, entry } of [
-    { label: 'PRACTICE', entry: 'freekick-practice' },
-    { label: 'CREATE', entry: 'freekick-playground' },
-  ]) {
+  actions.append(playAgain);
+  if (!unranked) actions.append(post);
+  for (const { label, entry } of unranked
+    ? [{ label: 'CUSTOM GAME', entry: 'freekick-practice' }]
+    : [
+        { label: 'CUSTOM GAME', entry: 'freekick-practice' },
+        { label: 'CREATE', entry: 'freekick-playground' },
+      ]) {
     const link = document.createElement('a');
     link.className = 'casual-button secondary';
     if (entry === 'freekick-playground')
@@ -302,7 +306,8 @@ export function freeKickResults(
     custom && challenge.won && stats.goals > 0
       ? showPlaygroundPrompt(playAgain)
       : undefined;
-  void save();
+  if (unranked) status.textContent = 'Custom game · not ranked';
+  else void save();
   return {
     destroy() {
       closed = true;

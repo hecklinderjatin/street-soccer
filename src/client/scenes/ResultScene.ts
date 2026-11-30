@@ -62,7 +62,7 @@ export class ResultScene extends Phaser.Scene {
     if (r.config.mode === 'casual') {
       screen.actions.append(
         casualButton('REMATCH', rematch),
-        casualButton('CHANGE SETTINGS', () => this.scene.start('Casual'), true),
+        casualButton('CUSTOM GAME', () => this.scene.start('Casual'), true),
         casualButton(
           'EXIT',
           (event) => {
@@ -84,7 +84,7 @@ export class ResultScene extends Phaser.Scene {
     screen.actions.append(
       casualButton('PLAY AGAIN', rematch),
       post,
-      casualButton('PLAY CUSTOM', () => this.scene.start('Casual'), true)
+      casualButton('CUSTOM GAME', () => this.scene.start('Casual'), true)
     );
     addJoinButton();
     void this.saveResult(screen.fillBoard);

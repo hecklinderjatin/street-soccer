@@ -1171,11 +1171,11 @@ export const FREE_KICK = {
   penaltyDiveSec: 0.34, // your keeper's dive, take-off to full stretch
   penaltyDiveMin: 72, // shortest dive's hand reach
   penaltyDiveSplitZ: 62, // the computer's keeper dives high above this ball height
-  penaltyDiveBands: { low: [0, 72], high: [46, 132] }, // ball heights a low and a high dive reach
+  penaltyDiveBands: { low: [0, 84], high: [40, 134] }, // ball heights a low and a high dive reach (both a little taller, 2026-11-30, so top corners are savable)
   penaltySwipeMinPx: 40, // a shorter swipe is no dive ...
-  penaltySwipeFullPx: 300, // ... and one this long dives furthest
+  penaltySwipeFullPx: 210, // ... and one this long dives furthest (was 300: full reach needed too long a swipe for the corners)
   penaltyJumpDeg: 62, // swipe steeper than this: jump straight up ...
-  penaltyHighDeg: 18, // ... steeper than this: a high dive
+  penaltyHighDeg: 10, // ... steeper than this: a high dive (was 18: slightly upward swipes now reach the top corners)
   aimRadius: [42, 3, 18], // Free Kick Target: first ring radius, less per goal, smallest
   aimObstacles: [[0, 0], [1, 0], [2, 0], [0, 1], [0, 2], [1, 1], [2, 1], [2, 2]], // [mannequins, hanging boards] per stage ...
   aimGoalsPerStage: 2, // ... which moves on after this many goals
@@ -1247,7 +1247,12 @@ export const TOURNAMENT = {
   waitPollMs: 400, // ...and while it has nothing to do but wait
   seenEverySec: 3, // how often a check is stored
   queueStaleSec: 6, // a waiting player silent this long has left the queue
-  dailyMatches: 10, // ranked matches a day that count
+  dailyMatches: 10, // ranked matches a day that count ...
+  matchesPerOpponent: 5, // ... at most this many of them against the same player (user request, 2026-11-30)
+  winPoints: 3, // leaderboard points for a win ...
+  lossPoints: 1, // ... for a finished loss (leaving the match scores none)
+  friendlyCodeSec: 600, // a friendly match's invite code lasts this long
+  friendlyCodeLength: 5, // letters and digits in it
   lastEntryMin: 10, // no new matches this long before the end
   closeGraceMin: 10, // then the winner is announced this long after the end
   matchTtlSec: 3600, // a match record is deleted after this long idle

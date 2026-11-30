@@ -33,6 +33,7 @@ export type MatchHudState = {
   goldenGoal: boolean;
   goalCelebration: GoalCelebrationState;
   mission: string;
+  shots: number; // shots taken (Target Practice's accuracy)
   rampage: RampageHudState | null;
   goalDetail: string;
   goalRecord: string;
@@ -70,7 +71,7 @@ export class HudScene extends Phaser.Scene {
   private clockText!: Phaser.GameObjects.BitmapText;
   private goldenText!: Phaser.GameObjects.BitmapText;
   private bannerText!: Phaser.GameObjects.BitmapText;
-  private rampageFeedback!: RampageFeedback;
+  private rampageFeedback: RampageFeedback | null = null;
   private livesText!: Phaser.GameObjects.BitmapText;
   private missionText!: Phaser.GameObjects.BitmapText;
   private goalCelebration!: GoalCelebration;
@@ -143,7 +144,8 @@ export class HudScene extends Phaser.Scene {
       chaosRules(this.hud.config).pitch,
       !this.desktop
     );
-    this.rampageFeedback = new RampageFeedback(this);
+    // Touch shows the tier and level-up in its match brief instead.
+    this.rampageFeedback = this.desktop ? new RampageFeedback(this) : null;
     this.livesText = pixelText(
       this,
       VIEW.width / 2 + 96,
@@ -211,7 +213,7 @@ export class HudScene extends Phaser.Scene {
       this.touchHud = createTouchMatchHud(
         host,
         this.hud.teams,
-        this.hud.config.dailyMode === 'target',
+        this.hud.config,
         playerName(),
         {
           pause: () => this.setOverlay('pause'),
@@ -290,14 +292,17 @@ export class HudScene extends Phaser.Scene {
       )
       .setOrigin(s.rampage ? 1 : 0.5, 0.5)
       .setVisible(showMission && this.desktop);
-    this.rampageFeedback.update(s.rampage, s.goalCelebration);
-    this.livesText.setVisible(showRampage);
+    this.rampageFeedback?.update(s.rampage, s.goalCelebration);
+    this.livesText.setVisible(showRampage && this.desktop);
     if (s.rampage) {
       this.livesText.setText(`${s.rampage.lives} LIVES`);
     }
     this.goalCelebration.update(s.goalCelebration, this.hud.teams);
+    // Touch shows banners in its match brief's update line.
     const banner =
-      s.banner === 'GOAL!' || kickoff ? '' : s.banner.toUpperCase();
+      s.banner === 'GOAL!' || kickoff || !this.desktop
+        ? ''
+        : s.banner.toUpperCase();
     this.bannerText.setText(banner).setScale(1);
     this.bannerShadow.setText(banner).setScale(1);
 

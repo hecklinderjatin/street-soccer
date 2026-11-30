@@ -1,8 +1,12 @@
-import { parseTournament, timeLeft } from '../../shared/tournament';
+import {
+  parseFriendlyCode,
+  parseTournament,
+  timeLeft,
+  type MatchView,
+} from '../../shared/tournament';
 import { TOURNAMENT as T } from '../../shared/tuning';
-import { context } from '@devvit/web/client';
-import { casualButton, casualScreen } from '../ui/casualScreen';
-import { pixelLabel } from '../ui/pixelLabel';
+import { context, showToast } from '@devvit/web/client';
+import { casualScreen } from '../ui/casualScreen';
 import { createFreeKickGame } from '../freekick/game';
 import { tournamentBoardList } from './board';
 import { TournamentLink, tournamentRequest } from './link';
@@ -10,52 +14,130 @@ import { TournamentLink, tournamentRequest } from './link';
 // The result card waits for the game to show the deciding kicks, but never
 // longer than this.
 const LAST_KICKS_MS = 15_000;
+// The post card's Friendly button opens this page on the friendly screen
+// (tournament/lobby.ts writes it).
+const TOUR_INTENT_KEY = 'street-soccer:tour-intent';
 
-// The Tournament's own screens around the game: home with the leaderboard,
-// searching, Ready, and the result.
+// The Tournament's own screens around the game, in the post preview's look:
+// home with the leaderboard, searching, a friendly (host a code or join one),
+// the VS card with Ready, and the result.
 export function startTournament() {
   const config = parseTournament(context?.postData);
+  const me = context?.username ?? 'you';
   document.getElementById('boot-loading')?.remove();
   let screen: ReturnType<typeof casualScreen> | null = null;
 
-  const open = (title: string, subtitle: string) => {
+  const open = (title: string, subtitle: string, kind = '') => {
     screen?.destroy();
     screen = casualScreen(title, subtitle, false, { fitToViewport: true });
-    screen.element.classList.add('results-screen', 'tour-screen');
-    screen.panel.classList.add('results-panel', 'tour-panel');
+    screen.element.classList.add('tour-screen');
+    if (kind) screen.element.dataset.kind = kind;
+    screen.panel.classList.add('tour-panel');
+    const tag = document.createElement('p');
+    tag.className = 'tour-tag';
+    tag.textContent = 'Penalty tournament';
+    screen.panel.prepend(tag);
     return screen.panel;
   };
+  const el = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    className: string,
+    text = ''
+  ) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const button = (
+    label: string,
+    action: (event: MouseEvent) => void,
+    primary = false
+  ) => {
+    const node = el(
+      'button',
+      primary ? 'tour-btn is-primary' : 'tour-btn',
+      label
+    );
+    node.type = 'button';
+    node.addEventListener('click', action);
+    return node;
+  };
   const note = (panel: HTMLElement, text = '') => {
-    const line = document.createElement('p');
-    line.className = 'tour-note';
+    const line = el('p', 'tour-note', text);
     line.setAttribute('role', 'status');
-    line.textContent = text;
     panel.append(line);
     return line;
   };
-
-  const addBoard = (panel: HTMLElement) => {
-    const board = tournamentBoardList(10);
+  const actions = (panel: HTMLElement, ...buttons: HTMLElement[]) => {
+    const row = el('div', 'tour-actions');
+    row.append(...buttons);
+    panel.append(row);
+    return row;
+  };
+  const stats = (pairs: [string, string][]) => {
+    const list = el('dl', 'tour-stats');
+    for (const [label, value] of pairs) {
+      const box = el('div', '');
+      box.append(el('dd', '', value), el('dt', '', label));
+      list.append(box);
+    }
+    return list;
+  };
+  const addBoard = (panel: HTMLElement, limit = 10) => {
+    const board = tournamentBoardList(limit);
     panel.append(board.root);
     void board.refresh();
+  };
+  // You, VS, them: who is playing, in big letters.
+  const versus = (opponent: string, friendly: boolean) => {
+    const card = el('div', 'tour-vs');
+    card.setAttribute('role', 'group');
+    card.setAttribute('aria-label', `You, u/${me}, against u/${opponent}`);
+    const side = (label: string, name: string, them: boolean) => {
+      const box = el('div', them ? 'tour-vs-side is-them' : 'tour-vs-side');
+      box.append(el('span', '', label), el('strong', '', `u/${name}`));
+      return box;
+    };
+    card.append(
+      side('You', me, false),
+      el('b', 'tour-vs-mark', 'VS'),
+      side(friendly ? 'Your friend' : 'Opponent', opponent, true)
+    );
+    return card;
   };
 
   function home(message = '') {
     const panel = open(
-      'PENALTY TOURNAMENT',
+      'Penalty tournament',
       config
-        ? `${timeLeft(config.endsAt, Date.now())} · ${T.kicksEach} KICKS EACH, THEN SUDDEN DEATH`
-        : 'This post has no tournament.'
+        ? `${T.kicksEach} kicks each, then sudden death`
+        : 'This post has no tournament.',
+      'home'
     );
+    if (config)
+      panel.append(
+        stats([
+          [
+            'Time left',
+            timeLeft(config.endsAt, Date.now()).replace(/ LEFT$/, ''),
+          ],
+          ['Win', `${T.winPoints} pts`],
+          ['Loss', `${T.lossPoints} pt`],
+        ])
+      );
     addBoard(panel);
     const status = note(
       panel,
       message ||
-        `Play real players. Most wins takes the tournament. Your first ${T.dailyMatches} matches each day count, with one win a day over the same player.`
+        `Your first ${T.dailyMatches} matches a day count, up to ${T.matchesPerOpponent} against the same player.`
     );
     if (!config) return;
-    const play = casualButton('FIND MATCH', () => void search(status));
-    panel.append(play);
+    actions(
+      panel,
+      button('Find match', () => void search(status), true),
+      button('Friendly', () => friendly())
+    );
   }
 
   async function search(status: HTMLElement) {
@@ -73,20 +155,19 @@ export function startTournament() {
           return match(new TournamentLink(response.match));
         if (!panel) {
           panel = open(
-            'SEARCHING',
-            'You join the next player who taps Find Match.'
+            'Finding a player',
+            'You play the next person who taps Find match.',
+            'search'
           );
+          panel.append(el('div', 'tour-searching'));
           line = note(panel, 'Waiting for an opponent...');
-          panel.append(
-            casualButton(
-              'CANCEL',
-              () => {
-                cancelled = true;
-                void tournamentRequest({ action: 'cancel' }).catch(() => {});
-                home();
-              },
-              true
-            )
+          actions(
+            panel,
+            button('Cancel', () => {
+              cancelled = true;
+              void tournamentRequest({ action: 'cancel' }).catch(() => {});
+              home();
+            })
           );
         } else line.textContent = 'Waiting for an opponent...';
       } catch (error) {
@@ -99,27 +180,152 @@ export function startTournament() {
     }
   }
 
+  // A friendly: host one (a code to share) or join a friend's.
+  function friendly(message = '') {
+    const panel = open(
+      'Friendly match',
+      'Play a friend. Friendlies never count on the leaderboard.',
+      'friendly'
+    );
+    const form = el('form', 'tour-join');
+    const label = el('label', 'tour-label', 'Got a code from a friend?');
+    label.htmlFor = 'tour-code';
+    const input = el('input', 'tour-code-input');
+    input.id = 'tour-code';
+    input.maxLength = T.friendlyCodeLength;
+    input.autocomplete = 'off';
+    input.autocapitalize = 'characters';
+    input.spellcheck = false;
+    input.placeholder = 'CODE';
+    const join = el('button', 'tour-btn is-primary', 'Join');
+    join.type = 'submit';
+    const row = el('div', 'tour-join-row');
+    row.append(input, join);
+    form.append(label, row);
+    const status = note(panel, message);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const code = parseFriendlyCode(input.value);
+      if (!code) {
+        status.textContent = `Enter the ${T.friendlyCodeLength}-character code.`;
+        input.focus();
+        return;
+      }
+      join.disabled = true;
+      status.textContent = 'Joining...';
+      void tournamentRequest({ action: 'friend-join', code })
+        .then((response) => {
+          if (response.state === 'match')
+            match(new TournamentLink(response.match));
+          else status.textContent = 'That code is wrong or has expired.';
+        })
+        .catch((error: unknown) => {
+          status.textContent =
+            error instanceof Error ? error.message : 'Could not join.';
+        })
+        .finally(() => (join.disabled = false));
+    });
+    panel.insertBefore(form, status);
+    panel.insertBefore(el('p', 'tour-or', 'or'), status);
+    actions(
+      panel,
+      button('Invite a friend', () => void host(), true),
+      button('Back', () => home())
+    );
+  }
+
+  async function host() {
+    let response;
+    try {
+      response = await tournamentRequest({ action: 'friend-host' });
+    } catch (error) {
+      return friendly(
+        error instanceof Error ? error.message : 'Could not make a code.'
+      );
+    }
+    if (response.state !== 'friend') return friendly('Could not make a code.');
+    const code = response.code;
+    const panel = open(
+      'Invite a friend',
+      'Send them this code. They open this post, tap Friendly and enter it.',
+      'host'
+    );
+    const box = el('div', 'tour-code');
+    box.setAttribute('aria-label', `Code ${[...code].join(' ')}`);
+    for (const char of code) box.append(el('span', '', char));
+    panel.append(box);
+    const line = note(panel, 'Waiting for your friend...');
+    let cancelled = false;
+    actions(
+      panel,
+      button('Copy invite', () => void copyInvite(code), true),
+      button('Cancel', () => {
+        cancelled = true;
+        void tournamentRequest({ action: 'friend-cancel', code }).catch(
+          () => {}
+        );
+        friendly();
+      })
+    );
+    const until = Date.now() + T.friendlyCodeSec * 1000;
+    while (!cancelled) {
+      await new Promise((resolve) => setTimeout(resolve, T.pollMs));
+      if (cancelled) return;
+      try {
+        const next = await tournamentRequest({ action: 'friend-wait', code });
+        if (cancelled) return;
+        if (next.state === 'match')
+          return match(new TournamentLink(next.match));
+        if (next.state !== 'friend' || Date.now() > until)
+          return friendly('That code expired. Make a new one.');
+        const minutes = Math.max(1, Math.ceil((until - Date.now()) / 60_000));
+        line.textContent = `Waiting for your friend... code lasts ${minutes} min`;
+      } catch {
+        line.textContent = 'Reconnecting...';
+      }
+    }
+  }
+
+  async function copyInvite(code: string) {
+    const post = context?.postId?.replace(/^t3_/, '');
+    const link =
+      post && context?.subredditName
+        ? `https://www.reddit.com/r/${context.subredditName}/comments/${post}/`
+        : 'the Street Soccer tournament post';
+    const text = `Play me in a Street Soccer penalty shootout! Open ${link} , tap Play Tournament, then Friendly, and enter code ${code}.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Invite copied. Paste it to your friend.');
+    } catch {
+      showToast(`Your code is ${code}`);
+    }
+  }
+
   function match(link: TournamentLink) {
     let game: ReturnType<typeof createFreeKickGame> | null = null;
-    const panel = open('OPPONENT FOUND', `YOU VS u/${link.view.opponent}`);
-    const status = note(panel, 'Loading the pitch...');
-    const ready = casualButton('LOADING...', () => {
-      link.ready();
-      ready.disabled = true;
-      pixelLabel(ready, 'WAITING...');
-    });
-    ready.disabled = true;
-    panel.append(
-      ready,
-      casualButton(
-        'LEAVE',
-        () => {
-          link.leave();
-          ready.disabled = true;
-        },
-        true
-      )
+    const v0 = link.view;
+    const panel = open(
+      v0.friendly ? 'Friendly found' : 'Opponent found',
+      v0.friendly ? 'Not ranked' : 'Ranked match',
+      'versus'
     );
+    panel.append(versus(v0.opponent, v0.friendly));
+    const status = note(panel, 'Loading the pitch...');
+    const ready = button(
+      'Loading...',
+      () => {
+        link.ready();
+        ready.disabled = true;
+        ready.textContent = 'Waiting...';
+      },
+      true
+    );
+    ready.disabled = true;
+    const leave = button('Leave', () => {
+      link.leave();
+      ready.disabled = true;
+    });
+    actions(panel, ready, leave);
     let started = false;
     let ended = false;
     let armed = false;
@@ -137,7 +343,7 @@ export function startTournament() {
           setTimeout(() => {
             game?.destroy(true);
             document.getElementById('freekick')?.replaceChildren();
-            result(link);
+            result(link.view, link.counted);
           }, 0);
         };
         if (started && v.status === 'done' && v.reason === 'score') {
@@ -157,45 +363,72 @@ export function startTournament() {
       if (link.loaded && !v.youReady && !armed) {
         armed = true;
         ready.disabled = false;
-        pixelLabel(ready, 'READY');
+        ready.textContent = 'Ready';
       }
       status.textContent = link.offline
         ? 'Reconnecting...'
         : v.youReady
           ? `Waiting for u/${v.opponent}... ${v.secondsLeft}s`
-          : `${v.theyReady ? 'They are ready. ' : ''}Press Ready within ${v.secondsLeft}s.`;
+          : `${v.theyReady ? `u/${v.opponent} is ready. ` : ''}Press Ready within ${v.secondsLeft}s.`;
     };
     // The game loads behind this screen, so Ready means ready to play.
     game = createFreeKickGame(false, 1, null, null, link);
   }
 
-  function result(link: TournamentLink) {
-    const v = link.view;
-    const title =
-      v.status === 'void'
-        ? 'MATCH CANCELLED'
-        : v.won
-          ? 'YOU WIN!'
-          : 'YOU LOSE';
+  function result(v: MatchView, counted: boolean | undefined) {
+    const won = v.status === 'done' && v.won === true;
     const panel = open(
-      title,
+      v.status === 'void' ? 'Match cancelled' : won ? 'You win!' : 'You lose',
       v.status === 'void'
         ? 'No points for either player.'
-        : `${v.score.goals} - ${v.score.conceded} VS u/${v.opponent}${v.reason === 'away' ? (v.won ? ' · THEY LEFT' : ' · YOU LEFT') : ''}`
+        : `${v.score.goals} – ${v.score.conceded} against u/${v.opponent}${v.reason === 'away' ? (v.won ? ' · they left' : ' · you left') : ''}`,
+      v.status === 'void' ? 'void' : won ? 'won' : 'lost'
     );
-    addBoard(panel);
-    note(
+    if (v.status !== 'void') {
+      const points = won ? T.winPoints : v.reason === 'away' ? 0 : T.lossPoints;
+      panel.append(
+        el(
+          'p',
+          'tour-points',
+          v.friendly
+            ? 'Friendly · not ranked'
+            : counted === false
+              ? 'Not counted today'
+              : counted
+                ? `+${points} ${points === 1 ? 'point' : 'points'}`
+                : ''
+        )
+      );
+      if (!v.friendly && counted === false)
+        note(
+          panel,
+          `Only your first ${T.dailyMatches} matches a day count, up to ${T.matchesPerOpponent} against the same player.`
+        );
+    }
+    if (!v.friendly) addBoard(panel, 5);
+    actions(
       panel,
-      v.status === 'void'
-        ? ''
-        : link.counted === false
-          ? "This match didn't count: daily limit, or you already beat this player today."
-          : link.counted
-            ? 'This match counts in the tournament.'
-            : ''
+      button(
+        v.friendly ? 'New friendly' : 'Play again',
+        () => (v.friendly ? friendly() : home()),
+        true
+      ),
+      button('Home', () => home())
     );
-    panel.append(casualButton('PLAY AGAIN', () => home()));
   }
 
-  home();
+  // The post card's Friendly button lands here (shortly before).
+  let intent = '';
+  try {
+    intent = localStorage.getItem(TOUR_INTENT_KEY) ?? '';
+    localStorage.removeItem(TOUR_INTENT_KEY);
+  } catch {
+    /* Optional. */
+  }
+  if (
+    intent.startsWith('friendly:') &&
+    Date.now() - Number(intent.slice(9)) < 60_000
+  )
+    friendly();
+  else home();
 }

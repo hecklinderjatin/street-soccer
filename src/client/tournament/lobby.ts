@@ -2,17 +2,23 @@ import { context, requestExpandedMode } from '@devvit/web/client';
 import { parseTournament, timeLeft } from '../../shared/tournament';
 import { TOURNAMENT as T } from '../../shared/tuning';
 import { startFreeKickPreviewDownloads } from '../earlyAssets';
-import { previewBrand } from '../ui/postPreview';
+import { customGameButton, postStats, previewBrand } from '../ui/postPreview';
 import { watchVisiblePreview } from '../ui/visiblePreview';
 import { tournamentBoardList } from './board';
 
-// A Tournament post's feed card, with the Free Kick card's look: the live
-// penalty preview, the time left, Play, Practice and the leaderboard.
+// The post card's Friendly button opens the game page on the friendly
+// screen (tournament/app.ts reads this).
+const TOUR_INTENT_KEY = 'street-soccer:tour-intent';
+
+// A Tournament post's feed card, in the post preview's look: a live penalty
+// shootout behind it, the time left and points, Play, Friendly, the Custom
+// game and the top three.
 export function showTournamentLobby() {
   const host = document.getElementById('game');
   if (!host) return;
   host.classList.add('freekick-post');
   const config = parseTournament(context?.postData);
+  const ended = !config || Date.now() >= config.endsAt;
   const card = document.createElement('section');
   card.className = 'freekick-lobby post-preview';
   card.dataset.mode = 'tournament';
@@ -20,26 +26,48 @@ export function showTournamentLobby() {
     <div class="freekick-preview preview-stage" aria-hidden="true"></div>
     ${previewBrand}
     <div class="freekick-lobby-details mobile-lobby-details post-details">
-      <div class="post-category">TOURNAMENT</div>
+      <div class="post-category">Tournament${ended ? ' · ended' : ''}</div>
       <h1 class="post-title">Penalty Tournament</h1>
-      <p class="post-settings">${config ? timeLeft(config.endsAt, Date.now()) : 'Ended'} · ${T.kicksEach} penalties each</p>
+      <div class="post-settings"></div>
       <div class="post-actions">
         <a class="freekick-challenge mobile-play" href="freekick-challenge.html">Play Tournament</a>
-        <a class="freekick-practice" href="freekick-practice.html">Practice</a>
+        <a class="tour-friendly" href="freekick-challenge.html">Friendly</a>
+        <a class="freekick-practice" href="freekick-practice.html"></a>
       </div>
     </div>`;
-  for (const [selector, entry] of [
-    ['.freekick-challenge', 'freekick-challenge'],
-    ['.freekick-practice', 'freekick-practice'],
+  card.querySelector('.post-settings')?.append(
+    postStats([
+      [
+        'Time left',
+        config
+          ? timeLeft(config.endsAt, Date.now()).replace(/ LEFT$/, '')
+          : 'Ended',
+      ],
+      ['Kicks', String(T.kicksEach)],
+      ['Win', `${T.winPoints} pts`],
+    ])
+  );
+  const practice = card.querySelector<HTMLElement>('.freekick-practice');
+  if (practice) customGameButton(practice);
+  for (const [selector, entry, intent] of [
+    ['.freekick-challenge', 'freekick-challenge', ''],
+    ['.tour-friendly', 'freekick-challenge', 'friendly'],
+    ['.freekick-practice', 'freekick-practice', ''],
   ] as const) {
     card.querySelector(selector)?.addEventListener('click', (event) => {
+      if (intent)
+        try {
+          localStorage.setItem(TOUR_INTENT_KEY, `${intent}:${Date.now()}`);
+        } catch {
+          /* The page then opens on its home screen. */
+        }
       if (!context?.postId || !(event instanceof MouseEvent)) return;
       event.preventDefault();
       requestExpandedMode(event, entry);
     });
   }
   const board = tournamentBoardList(3);
-  card.querySelector('.freekick-lobby-details')?.append(board.root);
+  card.querySelector('.post-actions')?.after(board.root);
   void board.refresh();
   host.replaceChildren(card);
   const preview = card.querySelector<HTMLElement>('.freekick-preview');

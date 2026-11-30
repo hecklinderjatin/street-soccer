@@ -9,6 +9,18 @@ export type TextButtonOptions = {
   textColor?: number;
   textSize?: number; // logical px per font pixel
   icon?: 'pause' | 'info'; // drawn instead of the label
+  // The post preview's look: a square dark box with a 2 px cream outline
+  // and a hard drop shadow (fill is then unused).
+  outline?: boolean;
+};
+
+const OUTLINE = {
+  fill: 0x090e14,
+  fillAlpha: 0.6,
+  line: 0xf5f7ed,
+  lineWidth: 2,
+  shadowAlpha: 0.6,
+  shadowDrop: 3,
 };
 
 // A chunky pixel-art button. It sinks on touch down (instant feedback) and
@@ -19,6 +31,7 @@ export class TextButton extends Phaser.GameObjects.Container {
   private readonly buttonWidth: number;
   private readonly buttonHeight: number;
   private fill: number;
+  private readonly outline: boolean;
   private pressed = false;
   private enabled = true; // disabled: no presses, greyed out
   private readonly label: Phaser.GameObjects.BitmapText | null;
@@ -35,9 +48,20 @@ export class TextButton extends Phaser.GameObjects.Container {
     this.buttonWidth = snap(options.width ?? 264);
     this.buttonHeight = snap(options.height ?? 72);
     this.fill = options.fill ?? PAL.orange;
+    this.outline = options.outline === true;
 
     const shadow = scene.add.graphics();
-    drawStepped(shadow, this.buttonWidth, this.buttonHeight, PX, PAL.black);
+    if (this.outline)
+      shadow
+        .fillStyle(PAL.black, OUTLINE.shadowAlpha)
+        .fillRect(
+          -this.buttonWidth / 2,
+          -this.buttonHeight / 2 + OUTLINE.shadowDrop,
+          this.buttonWidth,
+          this.buttonHeight
+        );
+    else
+      drawStepped(shadow, this.buttonWidth, this.buttonHeight, PX, PAL.black);
     this.bg = scene.add.graphics();
     const content =
       options.icon !== undefined
@@ -127,6 +151,19 @@ export class TextButton extends Phaser.GameObjects.Container {
     const h = this.buttonHeight;
     const g = this.bg;
     g.clear();
+    if (this.outline) {
+      const inset = OUTLINE.lineWidth / 2;
+      g.fillStyle(OUTLINE.fill, OUTLINE.fillAlpha)
+        .fillRect(-w / 2, -h / 2, w, h)
+        .lineStyle(OUTLINE.lineWidth, OUTLINE.line, 1)
+        .strokeRect(
+          -w / 2 + inset,
+          -h / 2 + inset,
+          w - 2 * inset,
+          h - 2 * inset
+        );
+      return;
+    }
     drawStepped(g, w, h, 0, PAL.black);
     g.fillStyle(this.fill, 1);
     g.fillRect(-w / 2 + PX, -h / 2 + PX, w - 2 * PX, h - 2 * PX);

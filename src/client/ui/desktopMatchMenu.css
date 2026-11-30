@@ -47,20 +47,20 @@
 }
 
 .match-menu button:focus-visible {
-  outline: 2px solid var(--neon-yellow);
+  outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
 
 .match-menu .primary {
   min-height: 45px;
   padding: 6px 16px;
-  background: var(--neon-yellow);
+  background: var(--gold);
   color: #191904;
   font: 650 21px/1 var(--arcade-display);
 }
 
 .match-menu .primary:hover {
-  background: #fffa72;
+  background: #ffd062;
 }
 
 .match-pause-actions {
@@ -124,7 +124,7 @@
 }
 
 .desktop-binding-status[data-capturing] {
-  color: var(--neon-yellow);
+  color: var(--gold);
 }
 
 .desktop-binding-groups {
@@ -169,8 +169,8 @@
 }
 
 .desktop-binding-groups button[aria-pressed='true'] {
-  border-color: var(--neon-yellow);
-  color: var(--neon-yellow);
+  border-color: var(--gold);
+  color: var(--gold);
 }
 
 .desktop-binding-tactics {

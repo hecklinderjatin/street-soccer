@@ -25,7 +25,8 @@ import { css, JERSEY_SWATCH } from './palette';
 export function resultsScreen(result: MatchResult, type: PostType) {
   const casual = result.config.mode === 'casual';
   const scoreFirst = !casual && (type === 'classic' || type === 'daily');
-  const dailyMode = casual ? undefined : result.config.dailyMode;
+  // A Custom game may carry Chaos, Turndown or Target (unranked).
+  const dailyMode = result.config.dailyMode;
   const won = dailyMode
     ? challengeCleared(
         dailyMode,
@@ -40,14 +41,14 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   const title = target
     ? 'TIME UP'
     : dailyMode
-    ? won
-      ? 'CLEARED!'
-      : 'TRY AGAIN'
-    : won
-      ? 'YOU WIN!'
-      : lost
-        ? 'YOU LOSE'
-        : 'DRAW';
+      ? won
+        ? 'CLEARED!'
+        : 'TRY AGAIN'
+      : won
+        ? 'YOU WIN!'
+        : lost
+          ? 'YOU LOSE'
+          : 'DRAW';
   const screen = casualScreen(
     title,
     dailyMode === 'survival'
@@ -64,7 +65,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   screen.panel.dataset.mode = casual ? 'casual' : 'ranked';
   screen.panel.style.setProperty(
     '--outcome',
-    won ? '#79f0df' : lost ? '#ff8b9e' : 'var(--neon-yellow)'
+    won ? 'var(--gold)' : lost ? '#ff8b9e' : '#f5f7ed'
   );
 
   const header = document.createElement('header');
@@ -120,9 +121,7 @@ export function resultsScreen(result: MatchResult, type: PostType) {
     name.className = 'results-team-name';
     pixelLabel(
       name,
-      target
-        ? `${playerName()} : ${result.goalsFor}`
-        : result.config[side].name
+      target ? `${playerName()} : ${result.goalsFor}` : result.config[side].name
     );
     const formation = document.createElement('span');
     formation.className = 'results-formation';
@@ -250,12 +249,11 @@ export function resultsScreen(result: MatchResult, type: PostType) {
   const matchTab = document.createElement('button');
   const speedTab = document.createElement('button');
   matchTab.type = speedTab.type = 'button';
-  matchTab.textContent =
-    isRaceMode(dailyMode)
-      ? 'FASTEST CLEARS'
-      : target
-        ? 'MOST HITS'
-        : 'MATCH RESULTS';
+  matchTab.textContent = isRaceMode(dailyMode)
+    ? 'FASTEST CLEARS'
+    : target
+      ? 'MOST HITS'
+      : 'MATCH RESULTS';
   speedTab.textContent = target ? 'FASTEST HITS' : 'FASTEST GOALS';
   tabs.append(matchTab, speedTab);
   matchTab.onclick = () => {
@@ -337,10 +335,9 @@ export function resultsScreen(result: MatchResult, type: PostType) {
       return;
     }
     status.hidden = value.top.length > 0;
-    status.textContent =
-      isRaceMode(dailyMode)
-        ? 'No finishers in 7 days'
-        : 'No scores in 7 days';
+    status.textContent = isRaceMode(dailyMode)
+      ? 'No finishers in 7 days'
+      : 'No scores in 7 days';
     for (const leader of value.top.slice(0, 3)) {
       const row = document.createElement('li');
       const rank = document.createElement('span');

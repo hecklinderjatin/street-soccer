@@ -14,7 +14,8 @@ export function createFreeKickGame(
   level = 1,
   playground: PlaygroundLink | null = null,
   practiceRound: number | null = null,
-  tournament: TournamentLink | null = null
+  tournament: TournamentLink | null = null,
+  custom = false // a Custom game run: the mode's full rules, never ranked
 ) {
   const box = document.getElementById('freekick');
   if (!box) throw new Error('#freekick container missing');
@@ -42,6 +43,7 @@ export function createFreeKickGame(
         instance.registry.set('freekickPlayground', playground);
         instance.registry.set('freekickPracticeRound', practiceRound);
         instance.registry.set('freekickTournament', tournament);
+        instance.registry.set('freekickCustom', custom);
       },
     },
     scene: [FreeKickScene],

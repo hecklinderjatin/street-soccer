@@ -50,7 +50,7 @@
 .neon-results .results-header .results-mode {
   padding: 0;
   border: 0;
-  color: #ffc97a;
+  color: var(--gold);
   background: transparent;
   font:
     650 11px/1.2 ui-monospace,
@@ -58,7 +58,7 @@
   letter-spacing: 0.08em;
 }
 .neon-results.fk-results-screen .results-header .results-mode {
-  color: #79f0df;
+  color: var(--gold);
 }
 
 .neon-results .match-results-scorecard,
@@ -148,12 +148,12 @@
 }
 .neon-results .results-board .leaderboard-tabs button[aria-pressed='true'] {
   background: transparent;
-  color: var(--neon-yellow);
-  border-color: var(--neon-yellow);
+  color: var(--gold);
+  border-color: var(--gold);
 }
 .neon-results .results-board li > strong,
 .neon-results .results-board li:first-child .results-rank {
-  color: var(--neon-yellow);
+  color: var(--gold);
 }
 .neon-results .results-board li {
   border-color: var(--results-line);
@@ -172,27 +172,34 @@
 .neon-results .results-actions > .results-retry {
   grid-column: 1 / -1;
 }
-.neon-results .results-panel .results-actions > .casual-button {
+.results-screen.neon-results .results-panel .results-actions > .casual-button {
   min-height: 44px;
   padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 3px;
+  border: 2px solid #f5f7ed;
+  border-radius: 0;
   color: #f5f7ed;
-  background: #182228;
-  font:
-    650 12px/1.25 Inter,
-    system-ui,
-    sans-serif;
+  background: #090e1466;
+  box-shadow: 0 3px #0009;
+  font: 400 18px/1.1 var(--arcade-display);
   text-align: center;
+  text-transform: uppercase;
 }
-.neon-results .results-panel .results-actions > .casual-button:first-child {
-  color: #1c1904;
-  background: var(--neon-yellow);
-  border-color: #fff99f;
-  box-shadow:
-    0 2px #a29a16,
-    0 0 16px #fff52b25;
-  font: 650 20px/1 var(--arcade-display);
+.results-screen.neon-results
+  .results-panel
+  .results-actions
+  > .casual-button:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.results-screen.neon-results
+  .results-panel
+  .results-actions
+  > .casual-button:first-child {
+  color: #231703;
+  background: var(--gold);
+  border-color: #ffdf8a;
+  box-shadow: 0 3px #9a6a12;
+  font: 400 22px/1 var(--arcade-display);
 }
 .neon-results .results-panel .results-actions > [hidden] {
   display: none;

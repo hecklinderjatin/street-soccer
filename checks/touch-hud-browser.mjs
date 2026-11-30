@@ -68,17 +68,33 @@ try {
     );
 
     const tactics = hud.getByRole('group', { name: 'Tactics' });
-    const positions = await tactics.getByRole('button').evaluateAll((buttons) =>
+    // A slide bar left of the sound button: Defend, Normal, Attack from
+    // left to right, the thumb naming the active tactic.
+    // Layout offsets, not screen boxes: the portrait game box is rotated.
+    const stops = await tactics.getByRole('button').evaluateAll((buttons) =>
       buttons.map((button) => ({
-        label: button.textContent,
-        y: button.offsetTop,
+        label: button.getAttribute('aria-label'),
+        x: button.offsetLeft,
       }))
     );
     assert.deepEqual(
-      positions.map(({ label }) => label),
-      ['Attack', 'Normal', 'Defend']
+      stops.map(({ label }) => label),
+      ['Defend', 'Normal', 'Attack']
     );
-    assert.equal(new Set(positions.map(({ y }) => y)).size, 1);
+    assert.ok(stops.every(({ x }, i) => i === 0 || x > stops[i - 1].x));
+    assert.ok(
+      await tactics.evaluate((bar) => {
+        const icons = bar.nextElementSibling;
+        return (
+          icons instanceof HTMLElement &&
+          icons.contains(document.querySelector('[data-action="sound"]')) &&
+          bar.offsetLeft + bar.offsetWidth <= icons.offsetLeft
+        );
+      }),
+      'the slide bar sits left of the sound button'
+    );
+    const thumb = tactics.locator('.touch-tactics-thumb');
+    assert.equal(await thumb.textContent(), 'Normal');
     await tactics.getByRole('button', { name: 'Attack' }).tap();
     await page.waitForFunction(
       () => window.__game.scene.getScene('Match').homeBrain.tactic === 'attack'
@@ -89,6 +105,7 @@ try {
         .getAttribute('aria-pressed'),
       'true'
     );
+    assert.equal(await thumb.textContent(), 'Attack');
 
     const info = hud.getByRole('button', { name: 'Touch controls' });
     assert.equal(await info.textContent(), 'i');
@@ -132,7 +149,7 @@ try {
     );
     const [pass, shoot] = positionsInGame;
     assert.equal(pass.action, 'PASS');
-    assert.equal(pass.accent, 0xfff52b);
+    assert.equal(pass.accent, 0xf5b82e);
     assert.equal(shoot.action, 'SHOOT');
     const pointer = await context.newCDPSession(page);
     const touch = (type, touchPoints) =>
@@ -153,6 +170,36 @@ try {
         controls.swipeFor(2).y < -0.1
       );
     });
+
+    // A third finger changes tactics while the stick and Shoot are held:
+    // phones send no click for it, and the stick must not let go.
+    const defend = await tactics
+      .getByRole('button', { name: 'Defend' })
+      .boundingBox();
+    assert.ok(defend);
+    const held = [
+      { ...point(235, 575), id: 1 },
+      { ...point(shoot.x, shoot.y - 65), id: 2 },
+    ];
+    await touch('touchStart', [
+      ...held,
+      {
+        x: defend.x + defend.width / 2,
+        y: defend.y + defend.height / 2,
+        id: 3,
+      },
+    ]);
+    await touch('touchMove', held);
+    await page.waitForFunction(
+      () => window.__game.scene.getScene('Match').homeBrain.tactic === 'defend'
+    );
+    assert.ok(
+      await page.evaluate(() => {
+        const controls = window.__game.scene.getScene('Match').controls;
+        return controls.touchStick?.x > 0.9 && controls.isHeld(2);
+      }),
+      'stick and Shoot stay held through a tactics tap'
+    );
 
     // Pause clears both active fingers and keeps the current score and clock.
     await page.keyboard.press('Escape');

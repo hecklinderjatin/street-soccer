@@ -1,5 +1,8 @@
 import { withoutDailyMode } from '../shared/dailyMode';
-import { postFreeKickChallenge } from '../shared/freeKickChallenge';
+import {
+  postFreeKickChallenge,
+  type FreeKickChallengeConfig,
+} from '../shared/freeKickChallenge';
 import { postType } from '../shared/postType';
 import { context } from '@devvit/web/client';
 import { DEFAULT_MATCH_CONFIG, parseMatchConfig } from '../shared/matchConfig';
@@ -24,13 +27,20 @@ export function postChallenge(): PostChallenge | null {
   };
 }
 
+// A Custom game's Free Kick run replaces the post's settings for this page.
+let customFreeKick: FreeKickChallengeConfig | null = null;
+export function useCustomFreeKick(config: FreeKickChallengeConfig) {
+  customFreeKick = config;
+}
+
 // The match to download art for and to play first. A Free Kick post's
 // kicker and wall kits stand in for home and away, so the same downloads
 // fetch them.
 export const startingConfig = (): MatchConfig => {
   const data: unknown = context?.postData;
-  if (['freekick', 'tournament'].includes(postType(data))) {
-    const fk = postFreeKickChallenge(data);
+  // (A Custom game's free kick wears the kits chosen for it.)
+  if (customFreeKick || ['freekick', 'tournament'].includes(postType(data))) {
+    const fk = customFreeKick ?? postFreeKickChallenge(data);
     const d = DEFAULT_MATCH_CONFIG;
     return {
       ...d,
@@ -41,7 +51,9 @@ export const startingConfig = (): MatchConfig => {
   return postChallenge()?.config ?? DEFAULT_MATCH_CONFIG;
 };
 
-// This Free Kick post's Challenge settings (the default on older posts).
-export const freeKickChallenge = () => postFreeKickChallenge(context?.postData);
+// The Free Kick settings in play: a Custom game's, else this post's
+// Challenge settings (the default on older posts).
+export const freeKickChallenge = () =>
+  customFreeKick ?? postFreeKickChallenge(context?.postData);
 
 export const currentPostType = () => postType(context?.postData);

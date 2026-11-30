@@ -116,11 +116,12 @@ assert.equal(done.counted, true);
 assert.equal((await poll('bob', id)).match.won, false);
 let board = await core.tournamentLeaders(post, 'bob');
 assert.deepEqual(
-  board.top.map((r) => [r.rank, r.username, r.wins, r.played]),
+  board.top.map((r) => [r.rank, r.username, r.points, r.wins, r.played]),
   [
-    [1, 'alice', 1, 1],
-    [2, 'bob', 0, 1],
-  ]
+    [1, 'alice', 3, 1, 1],
+    [2, 'bob', 1, 0, 1],
+  ],
+  'a win is 3 points, a finished loss 1'
 );
 assert.equal(board.me.rank, 2);
 await poll('alice', id);
@@ -132,14 +133,19 @@ assert.ok(
   "delete my data can find the board"
 );
 
-// A second win over the same player that day doesn't count.
-now += 60_000;
-id = await pair('alice', 'bob');
-await bothReady('alice', 'bob', id);
-await playOut('alice', 'bob', id, 'alice');
-assert.equal((await poll('alice', id)).counted, false);
+// Up to five matches a day against the same player count; the sixth doesn't.
+for (let n = 2; n <= 6; n++) {
+  now += 60_000;
+  id = await pair('alice', 'bob');
+  await bothReady('alice', 'bob', id);
+  await playOut('alice', 'bob', id, 'alice');
+  assert.equal((await poll('alice', id)).counted, n <= 5, `match ${n}`);
+}
 board = await core.tournamentLeaders(post, null);
-assert.equal(board.top[0].wins, 1);
+assert.deepEqual(
+  [board.top[0].wins, board.top[0].points, board.top[1].points],
+  [5, 15, 5]
+);
 
 // ---- Time limits and disconnects -----------------------------------------
 // Neither presses Ready: cancelled.
@@ -221,6 +227,31 @@ await bothReady('kim', 'lee', id);
 await act('kim', id, { type: 'leave' });
 assert.equal((await poll('lee', id)).match.won, true);
 
+// ---- Friendlies --------------------------------------------------------------
+// A code joins two players in a match that never reaches the leaderboard.
+now += 60_000;
+const hosted = await core.hostFriendly(post, 'pia', now);
+assert.equal(hosted.state, 'friend');
+assert.match(hosted.code, /^[A-Z2-9]{5}$/);
+assert.equal(match.parseFriendlyCode(` ${hosted.code.toLowerCase()} `), hosted.code);
+assert.equal(match.parseFriendlyCode('AB1'), null);
+assert.deepEqual(await core.waitFriendly(post, 'pia', hosted.code, now), hosted);
+await assert.rejects(core.joinFriendly(post, 'pia', hosted.code, now), /own code/);
+await assert.rejects(core.joinFriendly(post, 'quinn', 'ZZZZZ', now), /wrong or has expired/);
+const joined = await core.joinFriendly(post, 'quinn', hosted.code, now);
+assert.deepEqual([joined.match.friendly, joined.match.opponent], [true, 'pia']);
+const hostView = await core.waitFriendly(post, 'pia', hosted.code, now);
+assert.equal(hostView.match.id, joined.match.id, 'the host is told');
+assert.equal(hostView.match.opponent, 'quinn');
+await assert.rejects(core.joinFriendly(post, 'rob', hosted.code, now), /wrong or has expired/, 'a code is used once');
+await bothReady('pia', 'quinn', joined.match.id);
+await playOut('pia', 'quinn', joined.match.id, 'pia');
+assert.equal((await poll('pia', joined.match.id)).counted, false);
+assert.equal((await core.tournamentLeaders(post, 'pia')).me, null, 'friendlies never rank');
+const second = await core.hostFriendly(post, 'pia', now);
+await core.cancelFriendly(post, 'pia', second.code);
+assert.equal((await core.waitFriendly(post, 'pia', second.code, now)).state, 'idle');
+
 // ---- Input checks --------------------------------------------------------
 assert.equal(match.parseStrike({ power: 2, targetY: 480, contact: { x: 0, y: 0 } }), null);
 assert.equal(match.parseStrike({ power: 0.5, targetY: NaN, contact: { x: 0, y: 0 } }), null);
@@ -280,5 +311,5 @@ assert.equal(state.comments[0].id, post);
 assert.match(state.comments[0].text, /Tournament over!.*u\/alice/);
 
 console.log(
-  'Tournament passed: dive timing, pairing, a full match, turn checks, daily limits, timeouts, disconnect wins, races, input checks, routes, erasure, deadline and winner'
+  'Tournament passed: dive timing, pairing, a full match, turn checks, points, daily and per-opponent limits, timeouts, disconnect wins, races, friendlies, input checks, routes, erasure, deadline and winner'
 );
