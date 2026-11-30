@@ -8,6 +8,8 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+**Alternating tournament penalties (2026-12-01).** Replaces the simultaneous round flow below. One player sets up and swipes; swipe end submits the shot immediately and the opponent's save animation starts automatically. Continue is local UI only: it opens the resolved shot and keeper response, or waits until the response arrives. After the replay the roles reverse; replay timeouts prevent a stalled cycle. Rule/route checks cover role enforcement, stale/duplicate inputs, partial scores, sudden death, round limits, timeouts and friendlies. Two-browser-player checks cover real swipes, automatic saving, Continue before/after defence, exact replay data and lost-acknowledgement retry in portrait/landscape. Types, lint, Free Kick panels and production build/upload-entry guard pass. Existing compact-atlas celebration-frame warnings appear in the browser; shot/dive replay checks pass. No deployment or live Reddit playtest.
+
 **Custom game screen (2026-11-30).** Match posts' Custom button and Free Kick posts' Custom game button (it replaced Practice) open one screen (`ui/customScreen.ts`, state and configs in `shared/custom.ts`, saved under `street-soccer:custom:v1`). Tabs: Match (kits, shapes, AI level, length), Chaos (Power surge, Slippery street, Goal resize with a 50–150% strength, Slippery 100–150%; or Turndown, 5:00 cap; or Target; teams and level from Match), Free kick (Challenge: goals, lives, distance, wall gap, level; Infinity and Target: lives; Shrink: lives, level; Penalty: kicks each, level; kits from Match). The screen exists on the match page (`casual` entry, CasualScene) and the Free Kick page (`freekick-practice` entry); Play for the other page's game saves a launch request (`street-soccer:custom:launch`, 60 s) and opens that page, which starts it at once. Nothing on it ranks: custom matches keep `mode: 'casual'` (now allowed to carry `dailyMode` chaos, turndown or target), and Free kick runs set `freekickCustom`, which turns off records, saving, the board and score posts; their results offer Play again and Custom game. Not yet browser-tested.
 
 Two penalty HUD mockups are available for review. [Sideline](docs/penalty-hud/sideline.png) centers the score and keeps the vertical power slider. [Bottom rail](docs/penalty-hud/bottom-rail.png) places the horizontal slider and shot contact below the court.
@@ -935,6 +937,8 @@ public/ball.svg             pixel ball shown on the splash
 
 ## Decisions (and why)
 
+- **Tournament turn flow (2026-12-01):** one shot/save/replay cycle at a time. Continue never sends the shot or starts the keeper; the shot is sent on swipe end. The server accepts input only from the active shooter/keeper and swaps roles after replay completion or its allowance expires.
+
 Friendly invites use a code, not a deep link: a Reddit post link can't carry match data into the app, so the invite text has the post link plus the code to enter. Leaderboard points reward finishing matches (1 for a finished loss, 0 for leaving); old records without points are read as wins × 3 + losses × 1.
 
 The Free Kick HUD readouts are DOM (hud.ts) fed a snapshot each frame (`syncHud`); FreeKickScene keeps setting its pixel texts and Change side button, which stay hidden (alpha 0, the button not interactive) so the existing logic for modes, practice, penalties and tournaments is untouched. Its Change side button acts on touch down and cancels the touchstart, like the match's touch HUD.
@@ -1525,6 +1529,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+- Playtest alternating tournament penalties on Reddit with two real phones; check swipe/save timing and Continue/wait/replay. Existing compact-atlas celebration-frame warnings need separate artwork follow-up.
+
 Play a real two-phone tournament and a friendly on Reddit: matchmaking VS card, Ready cards, codes and Copy invite, points on the board, and top-corner saves.
 
 Browser-test the Free Kick HUD in every mode (Challenge, Infinity, Shrink, Target, Penalty shooting and saving, Playground, tournament) and on short and wide screens, including that the swipe pad, power bar and Change side don't overlap.
@@ -2069,6 +2075,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- **2026-12-01 — Alternating tournament penalties:** immediate swipe-end shot submission, automatic opponent save, local Continue/wait/replay, and roles swapping after each resolved kick. Rule/route and two-player Chrome checks, types, lint, panels, production build and upload-entry guard pass. Live Reddit/phone playtest remains; existing celebration-frame warnings noted above.
 
 - 2026-11-30: Penalty Tournament update. Points on the leaderboard (win 3, finished loss 1, leaving 0; ranked by points, then wins); up to 5 recorded matches a day against the same player (replaces one win a day over them; 10 a day overall stays). Friendly matches: host a 5-character code (10 min), Copy invite puts the post link and code on the clipboard, the friend taps Friendly and enters it; friendlies never touch the leaderboard. Matchmaking shows a big You VS u/opponent card. Every tournament screen restyled (tournament/tournament.css); the post card shows time left / kicks / points, Play, Friendly, the Custom game row (opens on penalties) and the top three with points, over a live penalty preview with the keeper diving. Keeper dives reach the top corners: high dive from 10° (was 18°), full reach from a 210 px swipe (was 300), slightly taller dive bands. Checked with types, lint, unit, logic, tournament, privacy, games checks and the build; the penalty checks of the Free Kick suite pass.
 - 2026-11-30: Tournament turns wait behind a Ready card: YOUR KICK (gold boot, 'Tap when ready, then aim and swipe') or YOU'RE IN GOAL (teal glove, 'Your shot's result comes after this save'), with a 'Tap to start / Tap to face the kick · 12s' button; tap anywhere on it. The turn's server time keeps running (a missed tap times out as before); a save's kick comes the usual 0.6 s after the tap. The player's own shot's replay shows a YOUR SHOT · 'Replay: did they save it?' label. Client only; checked with types, lint, logic, the tournament rules check and the build.

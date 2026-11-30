@@ -322,10 +322,11 @@ export class FreeKickScene extends Phaser.Scene {
   private penYou: ShootoutMark[] = [];
   private penThem: ShootoutMark[] = [];
   private penTurn = 1;
-  // Tournaments (user request, 2026-11-30): each turn waits behind a Ready
-  // card the player taps (within the turn's own time: the server's clock
-  // does not stop), and the player's own shot replays under a label.
-  private tourGate: 'shoot' | 'save' | null = null;
+  // The shot is sent on release. Continue only opens its resolved replay;
+  // saving starts automatically when the other player's shot arrives.
+  private tourGate: 'shoot' | null = null;
+  private tourPending: number | null = null;
+  private tourContinue = false;
   private tourReplay = false;
 
   constructor() {
@@ -340,6 +341,10 @@ export class FreeKickScene extends Phaser.Scene {
     this.tourTurn = '';
     this.tourRound = 0;
     this.tourShown = -1;
+    this.tourGate = null;
+    this.tourPending = null;
+    this.tourContinue = false;
+    this.tourReplay = false;
     this.editing = this.playground?.editing ?? false;
     this.practice =
       this.playground !== null ||
@@ -777,28 +782,32 @@ export class FreeKickScene extends Phaser.Scene {
         );
       return;
     }
-    if (this.phase === 'ready' && this.tourGate) {
-      // (Out of time before Ready: the server has moved on.)
-      if (`${v.round}:${v.turn}` !== this.tourTurn) {
-        this.tourGate = null;
-        this.setPhase('wait');
-      }
-      return;
-    }
     if (this.phase !== 'wait') return;
     const last = v.last;
     if (last && last.round > this.tourShown) {
-      this.tourShown = last.round;
-      // The player's own kick, now that the keeper has answered it.
-      if (last.strike) {
+      if (!last.strike) {
+        this.tourShown = last.round;
+        if (this.tourPending === last.round) {
+          this.tourPending = null;
+          this.tourContinue = false;
+        }
+      } else this.tourPending ??= last.round;
+    }
+    if (this.tourPending !== null) {
+      // Continue has no network action. The keeper may already be playing
+      // while this card is still up, or may finish after it is dismissed.
+      if (!this.tourContinue) return;
+      if (last?.round === this.tourPending && last.strike) {
+        this.tourShown = last.round;
         this.kickText.setText('YOUR KICK');
         this.tourReplay = true;
         this.saving = false;
+        this.shots++;
         this.strike = last.strike;
         this.replayDive = last.dive;
         this.setPhase('runup');
-        return;
       }
+      return;
     }
     const turn = `${v.round}:${v.turn}`;
     if (v.turn !== 'wait' && turn !== this.tourTurn) {
@@ -807,7 +816,7 @@ export class FreeKickScene extends Phaser.Scene {
       this.incoming = v.incoming;
       this.tourScore();
       this.newKick(false);
-      this.tourGate = this.saving ? 'save' : 'shoot';
+      this.tourGate = this.saving ? null : 'shoot';
     } else if (v.turn === 'wait') {
       this.tourScore();
       this.kickText.setText('WAITING');
@@ -820,8 +829,7 @@ export class FreeKickScene extends Phaser.Scene {
     const v = this.tour?.view;
     if (!v) return;
     const { goals, shots, conceded, faced } = v.score;
-    // The server counts a round once both have dived: until then this
-    // phone, having watched its save, knows more.
+    // Keep a locally completed animation until its server response arrives.
     if (shots + faced < this.shots + this.faced) return;
     this.goals = goals;
     this.shots = shots;
@@ -930,6 +938,8 @@ export class FreeKickScene extends Phaser.Scene {
   private shoot(strike: Strike) {
     // The kick plays once the other keeper has answered it.
     if (this.tour) {
+      this.tourPending = this.tourRound;
+      this.tourContinue = false;
       this.tour.shot(this.tourRound, strike);
       this.setPhase('wait');
       return;
@@ -1217,6 +1227,11 @@ export class FreeKickScene extends Phaser.Scene {
   private endKick() {
     this.setPhase('next');
     if (this.tour) {
+      if (this.tourReplay) {
+        this.tourPending = null;
+        this.tourContinue = false;
+        this.tour.watched(this.tourShown);
+      }
       this.clearKick();
       return;
     }
@@ -1247,6 +1262,7 @@ export class FreeKickScene extends Phaser.Scene {
     main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.play = this.strike = this.dive = this.diving = null;
       this.saving = false;
+      this.tourReplay = false;
       this.resultFx.hide();
       this.stage?.setKick(this.cam);
       this.setPhase('wait');
@@ -2313,12 +2329,13 @@ export class FreeKickScene extends Phaser.Scene {
     });
   }
 
-  // The player tapped the tournament's Ready card: shooting starts at once;
-  // a save gets the usual short beat before their kick comes.
+  // Continue only dismisses the local card; the swipe already sent the shot.
   private tourReady() {
+    if (this.tourPending !== null && this.phase === 'wait') {
+      this.tourContinue = true;
+      return;
+    }
     if (!this.tourGate) return;
-    if (this.tourGate === 'save' && this.phase === 'ready')
-      this.setPhase('ready');
     this.tourGate = null;
   }
 
@@ -2335,12 +2352,18 @@ export class FreeKickScene extends Phaser.Scene {
         sub: 'Tap when ready, then aim and swipe',
         seconds,
       };
-    if (this.tourGate === 'save')
+    if (this.tourPending !== null && this.phase === 'wait')
       return {
-        kind: 'save',
-        title: 'You’re in goal',
-        sub: 'Your shot’s result comes after this save',
-        seconds,
+        kind: this.tourContinue ? 'wait' : 'continue',
+        title: this.tourContinue ? 'Waiting for the save' : 'Shot taken',
+        sub: this.tourContinue
+          ? this.tour?.offline
+            ? 'Reconnecting…'
+            : v.awaySec !== null
+              ? `Opponent away · you win in ${v.awaySec}s`
+              : 'Your replay starts when your opponent finishes'
+          : 'Watch your shot and their save attempt',
+        seconds: null,
       };
     if (this.tourReplay && (this.phase === 'runup' || this.phase === 'flight'))
       return {

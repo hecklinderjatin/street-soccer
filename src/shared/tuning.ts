@@ -1240,7 +1240,7 @@ export const TOURNAMENT = {
   difficulty: 'normal', // the goal and keeper dive everyone plays
   readySec: 20, // both press Ready within this, or the match is cancelled
   turnSec: 15, // to shoot, or to dive after the shot
-  replaySec: 10, // added to a shot that follows a round: two kicks to watch
+  replaySec: 10, // allowance to watch the resolved shot before roles swap
   keeperReadySec: 0.6, // pause before the kick a player saves
   offlineSec: 30, // an opponent silent this long loses
   pollMs: 1000, // how often a phone checks the match

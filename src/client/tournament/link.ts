@@ -20,7 +20,8 @@ export async function tournamentRequest(body: unknown): Promise<PlayResponse> {
 type Send =
   | { action: 'ready' | 'leave' }
   | { action: 'shot'; round: number; strike: Strike }
-  | { action: 'dive'; round: number; dive: Dive | null };
+  | { action: 'dive'; round: number; dive: Dive | null }
+  | { action: 'watched'; round: number };
 
 // This phone's end of one match. It checks in about once a second, faster
 // while waiting (which is also how the server knows the player is still
@@ -56,6 +57,9 @@ export class TournamentLink {
   }
   dive(round: number, dive: Dive | null) {
     this.send({ action: 'dive', round, dive });
+  }
+  watched(round: number) {
+    this.send({ action: 'watched', round });
   }
 
   stop() {
@@ -115,6 +119,7 @@ export class TournamentLink {
     if (v.status === 'dive')
       return `THEY ARE SAVING YOUR SHOT  ${v.secondsLeft}S`;
     if (v.status === 'shoot') return `THEY ARE SHOOTING  ${v.secondsLeft}S`;
+    if (v.status === 'replay') return 'THEY ARE WATCHING THEIR SHOT';
     return '';
   }
 }

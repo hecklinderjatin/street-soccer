@@ -49,6 +49,7 @@ function readAction(body: object): MatchAction | null {
   if (type === 'poll' || type === 'ready' || type === 'leave') return { type };
   const round: unknown = Reflect.get(body, 'round');
   if (typeof round !== 'number' || !Number.isInteger(round)) return null;
+  if (type === 'watched') return { type, round };
   if (type === 'shot') {
     const strike = parseStrike(Reflect.get(body, 'strike'));
     return strike ? { type, round, strike } : null;

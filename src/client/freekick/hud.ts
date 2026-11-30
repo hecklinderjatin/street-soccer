@@ -11,10 +11,10 @@ export type FreeKickHudFact = [label: string, value: string, gold?: boolean];
 export type ShootoutMark = 'goal' | 'miss' | null;
 export type FreeKickRole = 'shoot' | 'save';
 
-// Tournaments: the Ready card before each turn (tap to start; the turn's
-// time keeps running) and the label over the player's own shot's replay.
+// Tournaments: Ready before shooting, Continue after submitting, a wait
+// for the keeper when needed, and the label over the resolved replay.
 export type TourCard = {
-  kind: 'shoot' | 'save' | 'replay';
+  kind: 'shoot' | 'continue' | 'wait' | 'replay';
   title: string;
   sub: string;
   seconds: number | null; // the turn's time left, when known
@@ -54,7 +54,7 @@ export function createFreeKickHud(
   host: HTMLElement,
   kits: { you: string; them: string },
   changeSide: () => void,
-  ready: () => void // the tournament Ready card was tapped
+  ready: () => void // the tournament Ready or Continue card was tapped
 ) {
   const root = document.createElement('div');
   root.className = 'fk-hud';
@@ -269,7 +269,7 @@ export function createFreeKickHud(
       const tc = state.tourCard;
       gate.hidden = !tc;
       if (tc) {
-        const tap = tc.kind !== 'replay';
+        const tap = tc.kind === 'shoot' || tc.kind === 'continue';
         gate.classList.toggle('is-tap', tap);
         gate.dataset.kind = tc.kind;
         gate.tabIndex = tap ? 0 : -1;
@@ -278,13 +278,19 @@ export function createFreeKickHud(
         setText(
           gateTap,
           tap
-            ? `Tap to ${tc.kind === 'save' ? 'face the kick' : 'start'}${tc.seconds !== null ? ` · ${tc.seconds}s` : ''}`
+            ? tc.kind === 'continue'
+              ? 'Continue'
+              : `Tap to start${tc.seconds !== null ? ` · ${tc.seconds}s` : ''}`
             : ''
         );
         gateTap.hidden = !tap;
         gate.setAttribute(
           'aria-label',
-          tap ? `${tc.title}. ${tc.sub}. Tap when ready.` : tc.title
+          tc.kind === 'continue'
+            ? 'Continue'
+            : tap
+              ? `${tc.title}. ${tc.sub}. Tap when ready.`
+              : tc.title
         );
       }
 

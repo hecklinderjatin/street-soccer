@@ -1,6 +1,6 @@
 // The Penalty Tournament (user request, 2026-11-29): two players on their own
-// phones, playing each round together: both shoot, then each replays the
-// other's kick and dives. The server decides both. This file is the whole match, with
+// phones, taking turns: one shoots, the other saves, then the shooter
+// watches the resolved kick before they swap. This file is the whole match, with
 // no network or storage, so checks/tournament-check.ts drives it.
 
 import {
@@ -89,8 +89,8 @@ type Pair<T> = [T, T];
 export type Match = {
   id: string;
   players: Pair<string>;
-  // 'shoot' and 'dive' are the two halves of a round, for both players.
-  status: 'ready' | 'shoot' | 'dive' | 'done' | 'void';
+  status: 'ready' | 'shoot' | 'dive' | 'replay' | 'done' | 'void';
+  shooter: Side; // only this player shoots; the other saves
   ready: Pair<boolean>;
   seen: Pair<number>; // when each player's phone last checked in
   deadline: number; // for the current status
@@ -101,7 +101,7 @@ export type Match = {
   // (undefined while still awaited).
   strikes: Pair<Strike | null | undefined>;
   dives: Pair<Dive | null | undefined>;
-  last: Pair<PlayedKick> | null; // the last round, by shooter
+  last: Pair<PlayedKick | null> | null; // latest resolved kick by each shooter
   winner: Side | null;
   reason: 'score' | 'away' | null;
   // A friendly (user request, 2026-11-30): two players joined by an invite
@@ -114,6 +114,7 @@ export type MatchAction =
   | { type: 'ready' }
   | { type: 'shot'; round: number; strike: Strike }
   | { type: 'dive'; round: number; dive: Dive | null }
+  | { type: 'watched'; round: number }
   | { type: 'leave' };
 
 export const newMatch = (
@@ -126,6 +127,7 @@ export const newMatch = (
   players,
   ...(friendly ? { friendly: true } : {}),
   status: 'ready',
+  shooter: 0,
   ready: [false, false],
   seen: [now, now],
   deadline: now + T.readySec * 1000,
@@ -144,9 +146,11 @@ export const live = (match: Match) =>
 
 export const sideScore = (match: Match, side: Side): ShootoutScore => ({
   goals: match.goals[side],
-  shots: match.round,
+  shots: match.round + (match.last?.[side]?.round === match.round ? 1 : 0),
   conceded: match.goals[otherSide(side)],
-  faced: match.round,
+  faced:
+    match.round +
+    (match.last?.[otherSide(side)]?.round === match.round ? 1 : 0),
 });
 
 // JSON turns an awaited (undefined) kick or dive into null, so the stored
@@ -167,54 +171,63 @@ const cancel = (match: Match) => {
   clearRound(match);
 };
 
-// Decides both kicks of a round. The same strike and dive play out the same
-// way on both phones (see tournamentReplay).
-function resolve(match: Match, now: number) {
-  const kick = (shooter: Side): PlayedKick => {
-    const strike = match.strikes[shooter] ?? null;
-    const dive = match.dives[shooter] ?? null;
-    const outcome = strike ? tournamentOutcome(strike, dive) : 'wide';
-    if (outcome === 'goal') match.goals[shooter]++;
-    if (outcome === 'saved') match.saves[otherSide(shooter)]++;
-    return { round: match.round, strike, dive, outcome };
-  };
-  match.last = [kick(0), kick(1)];
-  match.round++;
-  clearRound(match);
+// Complete the cycle after the shooter watches, or the replay allowance
+// expires. Continue itself is local UI: it never submits a shot.
+function nextTurn(match: Match, now: number) {
   const state = shootout(T.kicksEach, sideScore(match, 0));
   if (state !== 'open') finish(match, state === 'won' ? 0 : 1, 'score');
-  else if (match.round >= T.maxRounds) cancel(match);
+  else if (match.shooter === 1 && match.round + 1 >= T.maxRounds) cancel(match);
   else {
+    if (match.shooter === 1) match.round++;
+    match.shooter = otherSide(match.shooter);
+    clearRound(match);
     match.status = 'shoot';
-    match.deadline = now + (T.turnSec + T.replaySec) * 1000;
+    match.deadline = now + T.turnSec * 1000;
   }
+}
+
+// The same strike and dive play out on both phones (tournamentReplay).
+function resolve(match: Match, now: number) {
+  const shooter = match.shooter;
+  const strike = match.strikes[shooter] ?? null;
+  const dive = match.dives[shooter] ?? null;
+  const outcome = strike ? tournamentOutcome(strike, dive) : 'wide';
+  if (outcome === 'goal') match.goals[shooter]++;
+  if (outcome === 'saved') match.saves[otherSide(shooter)]++;
+  match.last ??= [null, null];
+  match.last[shooter] = { round: match.round, strike, dive, outcome };
+  match.status = 'replay';
+  match.deadline = now + T.replaySec * 1000;
+  // An untaken kick has no animation to watch.
+  if (!strike) nextTurn(match, now);
 }
 
 // A player this long without a check-in has gone quiet.
 const quiet = (match: Match, side: Side, now: number) =>
   now - match.seen[side] > T.seenEverySec * 3000;
 
-// Moves the round on once both players have done their half, or time is up.
+// Delivers the shot immediately, then awaits its keeper and shooter replay.
 // Time never runs out on a quiet player: they come back, or lose as away.
 function progress(match: Match, now: number) {
   const late =
     now > match.deadline && !quiet(match, 0, now) && !quiet(match, 1, now);
   if (match.status === 'shoot') {
-    if (!late && match.strikes.some((s) => s === undefined)) return;
+    if (match.strikes[match.shooter] === undefined) {
+      if (!late) return;
+      match.strikes[match.shooter] = null;
+    }
+    if (!match.strikes[match.shooter]) {
+      resolve(match, now);
+      return;
+    }
     match.status = 'dive';
     match.deadline = now + T.turnSec * 1000;
-    // A kick never taken needs no dive.
-    for (const shooter of [0, 1] as const)
-      if (!match.strikes[shooter]) {
-        match.strikes[shooter] = null;
-        match.dives[shooter] = null;
-      }
-    if (match.dives.every((d) => d !== undefined)) resolve(match, now);
   } else if (
     match.status === 'dive' &&
-    (late || match.dives.every((d) => d !== undefined))
+    (late || match.dives[match.shooter] !== undefined)
   )
     resolve(match, now);
+  else if (match.status === 'replay' && late) nextTurn(match, now);
 }
 
 // A ball and keeper for one tournament kick. A dive begun far too early
@@ -272,6 +285,7 @@ export function advance(
   } else if (
     action.type === 'shot' &&
     match.status === 'shoot' &&
+    side === match.shooter &&
     action.round === match.round &&
     match.strikes[side] === undefined
   ) {
@@ -280,12 +294,20 @@ export function advance(
   } else if (
     action.type === 'dive' &&
     match.status === 'dive' &&
+    side !== match.shooter &&
     action.round === match.round &&
     // The dive is stored against the kick it faces.
     match.dives[other] === undefined
   ) {
     match.dives[other] = action.dive;
     progress(match, now);
+  } else if (
+    action.type === 'watched' &&
+    match.status === 'replay' &&
+    side === match.shooter &&
+    action.round === match.round
+  ) {
+    nextTurn(match, now);
   }
   return match;
 }
@@ -300,7 +322,12 @@ export const matchToJson = (match: Match) =>
 // null: saved by an earlier version of the match (records last an hour).
 export function matchFromJson(raw: string): Match | null {
   const match: Match = JSON.parse(raw);
-  if (!Array.isArray(match.strikes) || !Array.isArray(match.dives)) return null;
+  if (
+    !Array.isArray(match.strikes) ||
+    !Array.isArray(match.dives) ||
+    (match.shooter !== 0 && match.shooter !== 1)
+  )
+    return null;
   const awaited = (value: unknown) => value === 'wait';
   for (const side of [0, 1] as const) {
     if (awaited(match.strikes[side])) match.strikes[side] = undefined;
@@ -320,10 +347,10 @@ export type MatchView = {
   theyReady: boolean;
   round: number;
   turn: 'shoot' | 'dive' | 'wait';
-  incoming: Strike | null; // the kick to save, sent once both have shot
+  incoming: Strike | null; // delivered as soon as the shooter's swipe ends
   score: ShootoutScore;
   saves: number;
-  last: PlayedKick | null; // the player's own kick of the last round
+  last: PlayedKick | null; // the player's latest resolved kick
   secondsLeft: number;
   // Seconds until a silent opponent loses (null while they're checking in).
   awaySec: number | null;
@@ -335,9 +362,9 @@ export type MatchView = {
 export function matchView(match: Match, side: Side, now: number): MatchView {
   const other = otherSide(side);
   const turn =
-    match.status === 'shoot' && match.strikes[side] === undefined
+    match.status === 'shoot' && side === match.shooter
       ? 'shoot'
-      : match.status === 'dive' && match.dives[other] === undefined
+      : match.status === 'dive' && side !== match.shooter
         ? 'dive'
         : 'wait';
   const silent = (now - match.seen[other]) / 1000;
