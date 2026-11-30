@@ -8,6 +8,10 @@ Hand-off notes for any developer or AI model picking up this project. **Update t
 
 ## Current state
 
+Mobile matches have a compact Oxanium scoreboard and clock, one-tap Attack, Normal and Defend controls, and a plain i button for the touch controls guide. The kickoff hint sits above Pass, and the two action buttons keep the swipe arrows and charge feedback. The mobile pause menu hides the touch controls and offers Resume, Restart and Quit match.
+
+Chromium verified player kickoff, all three visible tactics, the controls guide, simultaneous joystick and shot input, and pause, resume, restart and quit in 844×390 and 390×844 touch views. Types, lint, gameplay logic and the production build passed.
+
 The neon-retro UI uses Oxanium for display text across post previews, leaderboards, match briefings, results, desktop pause and key bindings. Its squared letter shapes and equal-width digits make short labels, scores and times easier to read. Chromium verified the local font loading and text fit across these screens at desktop and narrow widths. Types, lint and build passed.
 
 Desktop matches use a borderless pause menu over the dimmed court, with a neon-yellow Resume button and text actions for Restart, Quit match and Key bindings. The bindings page groups shortcuts under Movement, Shooting, Passing and Match. Players can open it from Pause or Match Details and return to either screen while the match stays paused.
@@ -925,7 +929,7 @@ public/ball.svg             pixel ball shown on the splash
 
 Bundle Oxanium as one variable WOFF2 and use the shared display font token for neon-retro headings and primary actions. Use system sans-serif as the loading and character fallback.
 
-Mount the desktop pause and bindings dialogs inside the game box so they follow the court when the window is resized. Keep the Phaser pause menu for touch and share the restart and quit callbacks across both versions. Continue saving remapped keys in browser storage.
+Mount the pause, control guide and bindings dialogs inside the game box so they follow the court when the window rotates or resizes. Keep the joystick, swipes and charge meter on Phaser and share match pause, restart and quit callbacks across both versions. Continue saving desktop remaps in browser storage.
 
 Keep results actions at two columns across portrait and landscape. Reuse the game’s score and leaderboard data and the existing community join flow.
 
@@ -1499,6 +1503,8 @@ Checks the assistant can run (through WSL, since `node_modules` was installed th
 
 ## Next up
 
+Check the mobile HUD, pause overlay and controls guide inside Reddit's expanded game view on a phone.
+
 Check the desktop pause and bindings dialogs inside Reddit's expanded game view.
 
 Review the neon results cards in the Reddit mobile client.
@@ -2027,6 +2033,8 @@ Then tune from the feedback (most knobs: `LEVELS`, `AI`, `TACKLE`, `KEEPER` in `
 - **Switch boost:** 0.2 s speed boost toward the ball.
 
 ## Changelog
+
+- 2026-11-30 — Added the approved mobile match HUD, plain i controls guide and neon pause menu.
 
 - 2026-11-30 — Replaced Pixelify Sans with Oxanium across the shared neon-retro UI to improve label and score legibility.
 

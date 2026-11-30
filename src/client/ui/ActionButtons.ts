@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { SHOOT, VIEW } from '../../shared/tuning';
-import { createButtonTexture } from '../art/playerArt';
+import { createButtonTexture, createHudDisc } from '../art/playerArt';
+import { hex } from '../art/paint';
 import type { ButtonId, Controls } from '../systems/Controls';
 import { PAL, PX } from './palette';
 import { pixelText } from './pixelFont';
@@ -34,6 +35,13 @@ const SWIPE_NAMES: Record<string, readonly string[]> = {
 // Below this amount a direction counts as not swiped (display only).
 const SWIPE_SHOWN = 0.1;
 
+const BUTTON_RADIUS = 18 * PX;
+export const TOUCH_PASS_BUTTON = { x: VIEW.width - 314, y: VIEW.height - 120 };
+export const TOUCH_KICKOFF_HINT = {
+  x: TOUCH_PASS_BUTTON.x,
+  y: TOUCH_PASS_BUTTON.y - BUTTON_RADIUS - 30,
+};
+
 export const ACTION_COLORS: Record<string, number> = {
   PASS: PAL.green,
   SHOOT: PAL.red,
@@ -44,18 +52,30 @@ export const ACTION_COLORS: Record<string, number> = {
   DIVE: PAL.yellow,
 };
 
+const TOUCH_ACTION_COLORS: Record<string, number> = {
+  PASS: 0x83e9b9,
+  SHOOT: 0xff98a6,
+  TACKLE: 0xffc97a,
+  SWITCH: 0x9dcfff,
+  THROW: 0x83e9b9,
+  KICK: 0xff98a6,
+  DIVE: 0xffe370,
+};
+const KICKOFF_YELLOW = 0xfff52b;
+
 type Button = {
   id: ButtonId;
   x: number;
   y: number;
   radius: number; // screen px
   disc: Phaser.GameObjects.Image;
-  label: Phaser.GameObjects.BitmapText;
+  label: Phaser.GameObjects.BitmapText | HTMLElement;
   swipeLabels: Phaser.GameObjects.BitmapText[];
   pointerId: number | null;
   downX: number; // where the thumb went down (for swipes)
   downY: number;
   action: string;
+  accent: number;
   shown: string; // label currently drawn
 };
 
@@ -77,14 +97,25 @@ export class ActionButtons {
 
   constructor(
     scene: Phaser.Scene,
-    private readonly controls: Controls
+    private readonly controls: Controls,
+    private readonly touchLayer?: HTMLElement
   ) {
     this.chargeArc = scene.add.graphics().setDepth(1);
     this.swipeArrows = scene.add.graphics().setDepth(1);
     this.buttons = [
       // (PASS / TACKLE, same size as SHOOT / SWITCH; nudged up-left to fit)
-      this.makeButton(scene, 1, VIEW.width - 316, VIEW.height - 112, 18),
-      this.makeButton(scene, 2, VIEW.width - 136, VIEW.height - 196, 18),
+      this.makeButton(
+        scene,
+        1,
+        touchLayer ? TOUCH_PASS_BUTTON.x : VIEW.width - 316,
+        touchLayer ? TOUCH_PASS_BUTTON.y : VIEW.height - 112
+      ),
+      this.makeButton(
+        scene,
+        2,
+        VIEW.width - 136,
+        VIEW.height - (touchLayer ? 170 : 196)
+      ),
     ];
     scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
     scene.input.on(Phaser.Input.Events.POINTER_MOVE, this.onMove, this);
@@ -92,23 +123,35 @@ export class ActionButtons {
     scene.input.on(Phaser.Input.Events.POINTER_UP_OUTSIDE, this.onUp, this);
   }
 
-  update(context: ButtonContext) {
+  update(context: ButtonContext, kickoff = false) {
     this.swipeArrows.clear();
     for (const b of this.buttons) {
       const action = b.id === 1 ? context.b1 : context.b2;
-      if (action !== b.action) {
-        b.action = action;
-        b.disc.setTint(ACTION_COLORS[action] ?? PAL.darkGray);
+      const accent = this.touchLayer
+        ? kickoff && action === 'PASS'
+          ? KICKOFF_YELLOW
+          : (TOUCH_ACTION_COLORS[action] ?? PAL.white)
+        : (ACTION_COLORS[action] ?? PAL.darkGray);
+      b.action = action;
+      if (accent !== b.accent) {
+        b.accent = accent;
+        if (this.touchLayer)
+          b.disc.setTexture(this.touchDisc(b.disc.scene, accent));
+        else b.disc.setTint(accent);
+        if (b.label instanceof HTMLElement) b.label.style.color = hex(accent);
       }
       const shown = this.drawSwipeHints(b, SWIPE_NAMES[action]) ?? action;
       if (shown !== b.shown) {
         b.shown = shown;
-        b.label.setText(shown);
+        if (b.label instanceof HTMLElement) b.label.textContent = shown;
+        else b.label.setText(shown);
       }
       // No action (Target Practice has only SHOOT): no button.
       b.disc.setVisible(action !== '');
+      if (b.label instanceof HTMLElement && b.label.hidden !== !action)
+        b.label.hidden = !action;
       const pressed = b.pointerId !== null || this.controls.isHeld(b.id);
-      b.disc.setScale(PX * (pressed ? 0.92 : 1));
+      b.disc.setScale((this.touchLayer ? 1 : PX) * (pressed ? 0.92 : 1));
     }
 
     const b2 = this.buttons[1];
@@ -170,7 +213,10 @@ export class ActionButtons {
       // Triangle pointing outward along (dx, dy); (px, py) is across it.
       const px = -s.dy;
       const py = s.dx;
-      g.fillStyle(chosen ? PAL.yellow : PAL.white, pressed ? 0.9 : 0.35);
+      g.fillStyle(
+        chosen ? PAL.yellow : this.touchLayer ? b.accent : PAL.white,
+        pressed || this.touchLayer ? 0.95 : 0.35
+      );
       g.fillTriangle(
         cx + s.dx * size,
         cy + s.dy * size,
@@ -195,15 +241,18 @@ export class ActionButtons {
     scene: Phaser.Scene,
     id: ButtonId,
     x: number,
-    y: number,
-    artRadius: number
+    y: number
   ): Button {
-    const key = createButtonTexture(scene, artRadius);
-    const radius = artRadius * PX;
-    const disc = scene.add.image(x, y, key).setScale(PX).setAlpha(0.9);
-    const label = pixelText(scene, x, y, '', 0.75 * PX, PAL.white).setOrigin(
-      0.5
-    );
+    const radius = BUTTON_RADIUS;
+    const disc = this.touchLayer
+      ? scene.add.image(x, y, this.touchDisc(scene, PAL.white))
+      : scene.add
+          .image(x, y, createButtonTexture(scene, radius / PX))
+          .setScale(PX)
+          .setAlpha(0.9);
+    const label = this.touchLayer
+      ? this.makeTouchLabel(this.touchLayer, x, y)
+      : pixelText(scene, x, y, '', 0.75 * PX, PAL.white).setOrigin(0.5);
     const swipeLabels = SWIPES.map(({ dx, dy }) => {
       // Vertical labels sit beyond their arrow; horizontal ones sit above it.
       const r = radius + (dx === 0 ? 7 : 3.5) * PX;
@@ -231,8 +280,29 @@ export class ActionButtons {
       downX: x,
       downY: y,
       action: '',
+      accent: -1,
       shown: '',
     };
+  }
+
+  private makeTouchLabel(layer: HTMLElement, x: number, y: number) {
+    const label = document.createElement('span');
+    label.className = 'touch-action-label';
+    label.style.left = `${x}px`;
+    label.style.top = `${y}px`;
+    layer.append(label);
+    return label;
+  }
+
+  private touchDisc(scene: Phaser.Scene, accent: number) {
+    return createHudDisc(
+      scene,
+      `touch-action-${accent}`,
+      BUTTON_RADIUS,
+      '#10171cf2',
+      hex(accent),
+      3
+    );
   }
 
   private onDown(pointer: Phaser.Input.Pointer) {

@@ -5,6 +5,7 @@ import {
   STICK_BASE,
   STICK_KNOB,
   createStickTextures,
+  createHudDisc,
 } from '../art/playerArt';
 import type { Controls } from '../systems/Controls';
 import { PAL, PX } from './palette';
@@ -29,12 +30,46 @@ export class Joystick {
 
   constructor(
     scene: Phaser.Scene,
-    private readonly controls: Controls
+    private readonly controls: Controls,
+    private readonly touchStyle: boolean
   ) {
-    createStickTextures(scene, Math.round(this.radius / PX), STICK.sprintAt);
-    this.base = scene.add.image(0, 0, STICK_BASE).setScale(PX);
-    this.band = scene.add.image(0, 0, STICK_BAND).setScale(PX);
-    this.knob = scene.add.image(0, 0, STICK_KNOB).setScale(PX);
+    if (touchStyle) {
+      const radius = this.radius * 0.8;
+      this.base = scene.add.image(
+        0,
+        0,
+        createHudDisc(
+          scene,
+          'touch-stick-base',
+          radius,
+          '#11191d8c',
+          '#faeee9a6',
+          3
+        )
+      );
+      this.band = scene.add.image(
+        0,
+        0,
+        createHudDisc(scene, 'touch-stick-band', radius - 5, null, '#ffffff', 5)
+      );
+      this.knob = scene.add.image(
+        0,
+        0,
+        createHudDisc(
+          scene,
+          'touch-stick-knob',
+          radius * 0.35,
+          '#e4e8df',
+          '#ffffff3d',
+          4
+        )
+      );
+    } else {
+      createStickTextures(scene, Math.round(this.radius / PX), STICK.sprintAt);
+      this.base = scene.add.image(0, 0, STICK_BASE).setScale(PX);
+      this.band = scene.add.image(0, 0, STICK_BAND).setScale(PX);
+      this.knob = scene.add.image(0, 0, STICK_KNOB).setScale(PX);
+    }
     this.rest();
 
     scene.input.on(Phaser.Input.Events.POINTER_DOWN, this.onDown, this);
@@ -96,11 +131,11 @@ export class Joystick {
 
   // Idle: a faint stick in the thumb zone shows where to touch.
   private rest() {
-    this.baseX = REST_X;
-    this.baseY = REST_Y;
-    this.place(REST_X, REST_Y);
+    this.baseX = this.touchStyle ? 164 : REST_X;
+    this.baseY = this.touchStyle ? VIEW.height - 138 : REST_Y;
+    this.place(this.baseX, this.baseY);
     this.band.setVisible(false);
-    this.setAlpha(0.35);
+    this.setAlpha(this.touchStyle ? 0.86 : 0.35);
   }
 
   private place(knobX: number, knobY: number) {

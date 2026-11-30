@@ -181,6 +181,31 @@ export const STICK_BASE = 'stick-base';
 export const STICK_BAND = 'stick-band';
 export const STICK_KNOB = 'stick-knob';
 
+// The touch HUD uses smooth, full-resolution discs. Bake them once so the
+// WebGL renderer draws quads instead of triangulating circles each frame.
+export function createHudDisc(
+  scene: Phaser.Scene,
+  key: string,
+  radius: number,
+  fill: string | null,
+  stroke: string,
+  lineWidth: number
+) {
+  const center = Math.ceil(radius + lineWidth / 2);
+  makeTexture(scene, key, center * 2, center * 2, (ctx) => {
+    ctx.beginPath();
+    ctx.arc(center, center, radius, 0, Math.PI * 2);
+    if (fill !== null) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  });
+  return key;
+}
+
 export function createStickTextures(
   scene: Phaser.Scene,
   radius: number,

@@ -3,7 +3,8 @@ import type { MatchTactic } from '../systems/ai';
 import { RampageFeedback, type RampageHudState } from '../ui/RampageFeedback';
 import { chaosRules } from '../../shared/chaos';
 import { createMatchBriefing } from '../ui/matchBriefing';
-import { createDesktopPauseMenu } from '../ui/desktopMatchMenu';
+import { createMatchPauseMenu } from '../ui/desktopMatchMenu';
+import { createTouchMatchHud } from '../ui/touchMatchHud';
 import { currentPostType } from '../challenge';
 import {
   GoalCelebration,
@@ -52,6 +53,8 @@ export type HudData = {
   debugInfo: () => string; // extra lines for the debug overlay
 };
 
+type MatchOverlay = 'pause' | 'details' | 'help' | 'keys' | 'controls' | null;
+
 // Screen-space UI drawn over the Match scene with its own camera, so it is
 // unaffected by the world rendering.
 export class HudScene extends Phaser.Scene {
@@ -74,8 +77,9 @@ export class HudScene extends Phaser.Scene {
   private bannerShadow!: Phaser.GameObjects.BitmapText;
   private debugText!: Phaser.GameObjects.BitmapText;
   private showDebug = false;
-  private pauseLayer: Phaser.GameObjects.Container | null = null;
-  private desktopPause: ReturnType<typeof createDesktopPauseMenu> | null = null;
+  private overlay: MatchOverlay = null;
+  private pauseMenu!: ReturnType<typeof createMatchPauseMenu>;
+  private touchHud: ReturnType<typeof createTouchMatchHud> | null = null;
   private keyPanel: KeyBindingsPanel | null = null;
   private desktop = false;
   private briefing!: ReturnType<typeof createMatchBriefing>;
@@ -93,8 +97,8 @@ export class HudScene extends Phaser.Scene {
     this.tacticButtons = [];
     this.showDebug = false;
     this.introPending = false;
-    this.pauseLayer = null;
-    this.desktopPause = null;
+    this.overlay = null;
+    this.touchHud = null;
     this.keyPanel = null;
   }
 
@@ -103,8 +107,7 @@ export class HudScene extends Phaser.Scene {
       '(pointer: fine) and (hover: hover)'
     ).matches;
     if (this.desktop) this.hud.controls.setKeyBindings(loadKeyBindings());
-    this.joystick = new Joystick(this, this.hud.controls);
-    this.actionButtons = new ActionButtons(this, this.hud.controls);
+    this.joystick = new Joystick(this, this.hud.controls, !this.desktop);
     // Never leave the player running (or a button held) if the app loses focus mid-touch.
     const release = () => this.releaseInputs();
     this.game.events.on(Phaser.Core.Events.BLUR, release);
@@ -114,26 +117,32 @@ export class HudScene extends Phaser.Scene {
       this.game.events.off(Phaser.Core.Events.HIDDEN, release);
     });
 
-    this.buildScoreboard();
     this.tacticNotice = pixelText(this, VIEW.width / 2, 154, '', 3, PAL.yellow)
       .setOrigin(0.5)
       .setAlpha(0);
-    for (const [i, mode] of (
-      ['attack', 'normal', 'defend'] as const
-    ).entries()) {
-      const button = tacticButton(
-        this,
-        VIEW.width - 82,
-        178 + i * 52,
-        mode,
-        this.tactic,
-        () => this.selectTactic(mode)
-      );
-      this.tacticButtons.push({ mode, button });
+    if (this.desktop) {
+      this.buildScoreboard();
+      for (const [i, mode] of (
+        ['attack', 'normal', 'defend'] as const
+      ).entries()) {
+        const button = tacticButton(
+          this,
+          VIEW.width - 82,
+          178 + i * 52,
+          mode,
+          this.tactic,
+          () => this.selectTactic(mode)
+        );
+        this.tacticButtons.push({ mode, button });
+      }
+      // Target Practice has no team to set tactics for.
+      this.showTactics(true);
     }
-    // Target Practice has no team to set tactics for.
-    this.showTactics(true);
-    this.minimap = new Minimap(this, chaosRules(this.hud.config).pitch);
+    this.minimap = new Minimap(
+      this,
+      chaosRules(this.hud.config).pitch,
+      !this.desktop
+    );
     this.rampageFeedback = new RampageFeedback(this);
     this.livesText = pixelText(
       this,
@@ -166,12 +175,14 @@ export class HudScene extends Phaser.Scene {
       () => (this.showDebug = !this.showDebug)
     );
 
+    const bannerSize = this.desktop ? 3 * PX : 1.6 * PX;
+    const shadowOffset = this.desktop ? 2 * PX : PX;
     this.bannerShadow = pixelText(
       this,
-      VIEW.width / 2 + 2 * PX,
-      250 + 2 * PX,
+      VIEW.width / 2 + shadowOffset,
+      250 + shadowOffset,
       '',
-      3 * PX,
+      bannerSize,
       PAL.black
     ).setOrigin(0.5);
     this.bannerText = pixelText(
@@ -179,12 +190,127 @@ export class HudScene extends Phaser.Scene {
       VIEW.width / 2,
       250,
       '',
-      3 * PX,
+      bannerSize,
       PAL.yellow
     ).setOrigin(0.5);
 
     this.goalCelebration = new GoalCelebration(this);
 
+    setSoundMuted(this.sound, soundMuted());
+    const toggleSound = () => {
+      const muted = !soundMuted();
+      setSoundMuted(this.sound, muted);
+      drawDesktopSound?.();
+      this.touchHud?.setMuted(muted);
+    };
+    const drawDesktopSound = this.desktop
+      ? this.buildDesktopToolbar(toggleSound)
+      : null;
+    const host = this.game.canvas.parentElement!;
+    if (!this.desktop) {
+      this.touchHud = createTouchMatchHud(
+        host,
+        this.hud.teams,
+        this.hud.config.dailyMode === 'target',
+        playerName(),
+        {
+          pause: () => this.setOverlay('pause'),
+          info: () => this.setOverlay('controls'),
+          sound: toggleSound,
+          tactic: (mode) => this.selectTactic(mode),
+          closeInfo: () => this.setOverlay(null),
+          details: () => this.setOverlay('details'),
+        }
+      );
+      this.touchHud.setMuted(soundMuted());
+    }
+    this.actionButtons = new ActionButtons(
+      this,
+      this.hud.controls,
+      this.touchHud?.root
+    );
+    this.pauseMenu = createMatchPauseMenu(host, {
+      resume: () => this.setOverlay(null),
+      restart: () => this.restartMatch(),
+      quit: () => this.quitMatch(),
+      ...(this.desktop ? { keys: () => this.openKeyBindings('pause') } : {}),
+    });
+    this.briefing = createMatchBriefing(
+      host,
+      this.hud.config,
+      currentPostType(),
+      {
+        start: () => this.setOverlay(null, true),
+        next: () => this.setOverlay('help'),
+        back: () => this.setOverlay('details'),
+        play: () => this.setOverlay(null),
+        tactic: (mode) => this.selectTactic(mode, true),
+        ...(this.desktop
+          ? { keys: () => this.openKeyBindings('details') }
+          : {}),
+      }
+    );
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.briefing.root.remove();
+      this.pauseMenu.root.remove();
+      this.touchHud?.root.remove();
+      this.touchHud?.guide.remove();
+      this.keyPanel?.root.remove();
+    });
+    this.listenForKeys(toggleSound);
+    // First entry stays paused for match details, then how to play;
+    // once per page load.
+    if (this.registry.get('helpAtStart') === true) {
+      this.registry.set('helpAtStart', false);
+      this.introPending = true;
+      this.setOverlay('details');
+    }
+  }
+
+  override update(time: number) {
+    const s = this.hud.state;
+    this.joystick.update();
+    const kickoff = !this.desktop && s.banner === 'PASS TO START';
+    this.actionButtons.update(s.buttons, kickoff);
+    this.minimap.update(s.minimap);
+
+    if (this.desktop) this.updateDesktopScoreboard(s, time);
+    this.touchHud?.update(s, kickoff);
+
+    const showMission = !s.goalCelebration.active;
+    const showRampage = showMission && s.rampage !== null;
+    this.missionText
+      .setText(s.mission)
+      // Target Practice keeps the top centre clear: targets show there.
+      .setPosition(
+        this.hud.config.dailyMode === 'target'
+          ? 184
+          : VIEW.width / 2 - (s.rampage ? 96 : 0),
+        this.hud.config.dailyMode === 'target' ? 132 : 112
+      )
+      .setOrigin(s.rampage ? 1 : 0.5, 0.5)
+      .setVisible(showMission && this.desktop);
+    this.rampageFeedback.update(s.rampage, s.goalCelebration);
+    this.livesText.setVisible(showRampage);
+    if (s.rampage) {
+      this.livesText.setText(`${s.rampage.lives} LIVES`);
+    }
+    this.goalCelebration.update(s.goalCelebration, this.hud.teams);
+    const banner =
+      s.banner === 'GOAL!' || kickoff ? '' : s.banner.toUpperCase();
+    this.bannerText.setText(banner).setScale(1);
+    this.bannerShadow.setText(banner).setScale(1);
+
+    const fps = `${Math.round(this.game.loop.actualFps)} FPS`;
+    // The pixel font only has capitals.
+    this.debugText
+      .setVisible(this.desktop || this.showDebug)
+      .setText(
+        (this.showDebug ? `${this.hud.debugInfo()}\n${fps}` : fps).toUpperCase()
+      );
+  }
+
+  private buildDesktopToolbar(toggleSound: () => void) {
     new TextButton(
       this,
       VIEW.width - 56,
@@ -215,7 +341,6 @@ export class HudScene extends Phaser.Scene {
     // One master sound switch for music and effects, directly left of i.
     // The switch's state lives in soundSetting (Phaser's mute can't be read
     // back right after it is set).
-    setSoundMuted(this.sound, soundMuted());
     const soundButton = new TextButton(
       this,
       VIEW.width - 232,
@@ -252,58 +377,11 @@ export class HudScene extends Phaser.Scene {
       }
       soundButton.setFill(mute ? PAL.darkGray : PAL.darkGreen);
     };
-    const toggleSound = () => {
-      setSoundMuted(this.sound, !soundMuted());
-      drawSound();
-    };
     drawSound();
-    const host = this.game.canvas.parentElement!;
-    if (this.desktop) {
-      this.desktopPause = createDesktopPauseMenu(host, {
-        resume: () => this.setOverlay(null),
-        restart: () => this.restartMatch(),
-        quit: () => this.quitMatch(),
-        keys: () => this.openKeyBindings('pause'),
-      });
-    } else {
-      this.pauseLayer = this.buildPauseLayer().setVisible(false);
-    }
-    this.briefing = createMatchBriefing(
-      host,
-      this.hud.config,
-      currentPostType(),
-      {
-        start: () => this.setOverlay(null, true),
-        next: () => this.setOverlay('help'),
-        back: () => this.setOverlay('details'),
-        play: () => this.setOverlay(null),
-        tactic: (mode) => this.selectTactic(mode, true),
-        ...(this.desktop
-          ? { keys: () => this.openKeyBindings('details') }
-          : {}),
-      }
-    );
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.briefing.root.remove();
-      this.desktopPause?.root.remove();
-      this.keyPanel?.root.remove();
-    });
-    this.listenForKeys(toggleSound);
-    // First entry stays paused for match details, then how to play;
-    // once per page load.
-    if (this.registry.get('helpAtStart') === true) {
-      this.registry.set('helpAtStart', false);
-      this.introPending = true;
-      this.setOverlay('details');
-    }
+    return drawSound;
   }
 
-  override update(time: number) {
-    const s = this.hud.state;
-    this.joystick.update();
-    this.actionButtons.update(s.buttons);
-    this.minimap.update(s.minimap);
-
+  private updateDesktopScoreboard(s: MatchHudState, time: number) {
     const { home, away } = this.hud.teams;
     this.scoreText.setText(
       this.hud.config.dailyMode === 'target'
@@ -332,35 +410,6 @@ export class HudScene extends Phaser.Scene {
       .setTint(urgent ? PAL.red : PAL.white)
       .setScale(urgent ? 1 + 0.08 * Math.sin(time / 80) : 1);
     this.goldenText.setVisible(s.goldenGoal && !s.goalCelebration.active);
-
-    const showMission = !s.goalCelebration.active;
-    const showRampage = showMission && s.rampage !== null;
-    this.missionText
-      .setText(s.mission)
-      // Target Practice keeps the top centre clear: targets show there.
-      .setPosition(
-        this.hud.config.dailyMode === 'target'
-          ? 184
-          : VIEW.width / 2 - (s.rampage ? 96 : 0),
-        this.hud.config.dailyMode === 'target' ? 132 : 112
-      )
-      .setOrigin(s.rampage ? 1 : 0.5, 0.5)
-      .setVisible(showMission);
-    this.rampageFeedback.update(s.rampage, s.goalCelebration);
-    this.livesText.setVisible(showRampage);
-    if (s.rampage) {
-      this.livesText.setText(`${s.rampage.lives} LIVES`);
-    }
-    this.goalCelebration.update(s.goalCelebration, this.hud.teams);
-    const banner = s.banner === 'GOAL!' ? '' : s.banner.toUpperCase();
-    this.bannerText.setText(banner).setScale(1);
-    this.bannerShadow.setText(banner).setScale(1);
-
-    const fps = `${Math.round(this.game.loop.actualFps)} FPS`;
-    // The pixel font only has capitals.
-    this.debugText.setText(
-      (this.showDebug ? `${this.hud.debugInfo()}\n${fps}` : fps).toUpperCase()
-    );
   }
 
   private buildScoreboard() {
@@ -409,12 +458,7 @@ export class HudScene extends Phaser.Scene {
   }
 
   private overlayOpen() {
-    return (
-      this.keyPanel?.visible ||
-      this.desktopPause?.root.hidden === false ||
-      this.pauseLayer?.visible ||
-      !this.briefing.root.hidden
-    );
+    return this.overlay !== null;
   }
 
   private showTactics(show: boolean) {
@@ -434,6 +478,8 @@ export class HudScene extends Phaser.Scene {
     if ((!fromBriefing && this.overlayOpen()) || mode === this.tactic) return;
     this.tactic = mode;
     this.hud.onTactic(mode);
+    this.touchHud?.setTactic(mode);
+    if (!this.desktop) return;
     for (const entry of this.tacticButtons) {
       paintTacticButton(entry.button, entry.mode, mode);
     }
@@ -462,19 +508,19 @@ export class HudScene extends Phaser.Scene {
         event.preventDefault();
         return;
       }
-      const desktopDialog = this.keyPanel?.visible
+      const dialog = this.keyPanel?.visible
         ? this.keyPanel.root
-        : this.desktopPause?.root;
-      const dialog =
-        desktopDialog && !desktopDialog.hidden
-          ? desktopDialog
-          : this.briefing.root;
+        : this.overlay === 'pause'
+          ? this.pauseMenu.root
+          : this.overlay === 'controls' && this.touchHud
+            ? this.touchHud.guide
+            : this.briefing.root;
+      const target = event.target;
       if (
-        !dialog.hidden &&
-        (event.code === 'Tab' ||
-          (event.target instanceof HTMLButtonElement &&
-            dialog.contains(event.target) &&
-            (event.code === 'Enter' || event.code === 'Space')))
+        (!dialog.hidden && event.code === 'Tab') ||
+        (target instanceof HTMLButtonElement &&
+          (dialog.contains(target) || this.touchHud?.root.contains(target)) &&
+          (event.code === 'Enter' || event.code === 'Space'))
       )
         return;
       const tactic =
@@ -560,10 +606,7 @@ export class HudScene extends Phaser.Scene {
 
   // `skipIntro`: close the first-entry briefing from page 1 (START GAME)
   // without showing how to play first.
-  private setOverlay(
-    which: 'pause' | 'details' | 'help' | 'keys' | null,
-    skipIntro = false
-  ) {
+  private setOverlay(which: MatchOverlay, skipIntro = false) {
     if (
       which === null &&
       this.introPending &&
@@ -582,16 +625,25 @@ export class HudScene extends Phaser.Scene {
       this.hud.controls.keyBindings,
       this.tactic
     );
-    this.cameras.main.setVisible(briefingPage === null);
-    this.pauseLayer?.setVisible(which === 'pause');
+    const previous = this.overlay;
+    this.overlay = which;
+    const paused = which !== null;
+    this.cameras.main.setVisible(
+      briefingPage === null && (this.desktop || !paused)
+    );
     const returningFromKeys = this.keyPanel?.visible === true;
     this.keyPanel?.show(which === 'keys' ? this.keysReturn : null);
-    this.desktopPause?.show(which === 'pause', returningFromKeys);
-    const desktopMenuOpen =
-      this.desktop && (which === 'pause' || which === 'keys');
-    this.bannerText.setVisible(!desktopMenuOpen);
-    this.bannerShadow.setVisible(!desktopMenuOpen);
-    const paused = which !== null;
+    this.pauseMenu.show(which === 'pause', returningFromKeys);
+    if (this.touchHud) {
+      this.touchHud.root.hidden = briefingPage !== null;
+      this.touchHud.obscure(paused);
+      this.touchHud.showGuide(which === 'controls');
+      if (!paused && (previous === 'controls' || previous === 'pause')) {
+        this.touchHud.restoreFocus(previous === 'controls' ? 'info' : 'pause');
+      }
+    }
+    this.bannerText.setVisible(which !== 'pause' && which !== 'keys');
+    this.bannerShadow.setVisible(which !== 'pause' && which !== 'keys');
     this.showTactics(!paused);
     this.tacticNotice.setVisible(!paused);
     this.joystick.enabled = !paused;
@@ -619,51 +671,5 @@ export class HudScene extends Phaser.Scene {
     this.hud.onMatchQuit();
     this.scene.stop('Match');
     this.scene.start('Match', { ...this.hud.config, rematch: true });
-  }
-
-  private buildPauseLayer() {
-    const cx = VIEW.width / 2;
-    const dim = this.add
-      .rectangle(0, 0, VIEW.width, VIEW.height, PAL.black, 0.7)
-      .setOrigin(0)
-      .setInteractive(); // swallow taps behind the menu
-    const title = pixelText(
-      this,
-      cx,
-      220,
-      'PAUSED',
-      2 * PX,
-      PAL.yellow
-    ).setOrigin(0.5);
-    const resume = new TextButton(
-      this,
-      cx,
-      330,
-      'RESUME',
-      () => this.setOverlay(null),
-      {
-        width: 320,
-        fill: PAL.green,
-      }
-    );
-    const quit = new TextButton(
-      this,
-      cx,
-      530,
-      'QUIT',
-      () => this.quitMatch(),
-      { width: 320, fill: PAL.red }
-    );
-    const restart = new TextButton(
-      this,
-      cx,
-      430,
-      'RESTART',
-      () => this.restartMatch(),
-      { width: 320, fill: PAL.orange }
-    );
-    return this.add
-      .container(0, 0, [dim, title, resume, restart, quit])
-      .setDepth(10);
   }
 }

@@ -1,0 +1,259 @@
+.touch-match-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  color: #f5f7ed;
+  font: 650 24px/1.15 var(--arcade-display);
+}
+
+.touch-match-hud [hidden] {
+  display: none;
+}
+
+.touch-match-readout {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+}
+
+.touch-match-scoreboard,
+.touch-match-mission,
+.touch-match-golden,
+.touch-match-icons button,
+.touch-tactics {
+  border: 1px solid #ffffff40;
+  border-radius: 6px;
+  background: #10171cf2;
+}
+
+.touch-match-scoreboard {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 12px;
+  min-height: 70px;
+  padding: 6px 16px;
+  font-size: 38px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.touch-match-scoreboard time {
+  padding-left: 14px;
+  border-left: 1px solid #61716e;
+  color: var(--neon-yellow);
+  font-size: 0.88em;
+}
+
+.touch-match-scoreboard [data-urgent] {
+  color: #ff98a6;
+}
+
+.touch-kit {
+  height: 20px;
+  width: 14px;
+  border: 1px solid #ffffff65;
+  border-radius: 2px;
+}
+
+.touch-match-mission,
+.touch-match-golden {
+  width: fit-content;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  color: var(--neon-yellow);
+  font-size: 22px;
+}
+
+.touch-match-tools {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.touch-match-icons,
+.touch-tactics {
+  display: flex;
+  gap: 6px;
+}
+
+.touch-match-hud button {
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.touch-match-hud button:focus-visible {
+  outline: 3px solid var(--neon-yellow);
+  outline-offset: 2px;
+}
+
+.touch-match-icons button {
+  display: grid;
+  width: 84px;
+  height: 72px;
+  padding: 0;
+  place-items: center;
+}
+
+.touch-match-icons [data-action='info'] {
+  border-color: #78b6b1;
+  background: #193337;
+  color: #e1fffa;
+  font-size: 40px;
+  font-weight: 750;
+}
+
+.touch-match-icons [data-action='sound'] {
+  font-size: 30px;
+}
+
+.touch-match-icons [data-muted] {
+  color: #b0bbbe;
+  text-decoration: line-through;
+}
+
+.touch-pause-icon {
+  width: 19px;
+  height: 25px;
+  border-inline: 5px solid currentColor;
+}
+
+.touch-tactics {
+  padding: 3px;
+  gap: 3px;
+}
+
+.touch-tactics button {
+  min-width: 104px;
+  min-height: 63px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 22px;
+}
+
+.touch-tactics [aria-pressed='true'] {
+  background: var(--neon-yellow);
+  color: #191904;
+}
+
+.touch-kickoff-hint {
+  position: absolute;
+  width: max-content;
+  transform: translate(-50%, -100%);
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 5px;
+  background: var(--neon-yellow);
+  color: #191904;
+  font-weight: 750;
+}
+
+.touch-action-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 30px;
+  font-weight: 750;
+}
+
+.touch-match-obscured
+  :is(
+    .touch-match-tools,
+    .touch-match-mission,
+    .touch-match-golden,
+    .touch-kickoff-hint,
+    .touch-action-label
+  ) {
+  display: none;
+}
+
+.match-menu.touch-pause,
+.match-menu.touch-controls-guide {
+  padding: 0;
+}
+
+.touch-pause .match-pause-actions {
+  gap: 16px;
+  width: 438px;
+}
+
+.touch-pause .match-pause-actions h1 {
+  margin: 0;
+  font-size: 49px;
+}
+
+.touch-pause .match-pause-actions .primary {
+  min-height: 82px;
+  font-size: 35px;
+  font-weight: 750;
+}
+
+.touch-pause .match-pause-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.touch-pause .match-pause-secondary button {
+  min-height: 74px;
+  border: 1px solid #ffffff49;
+  border-radius: 5px;
+  background: #11191deb;
+  font: 650 28px/1.1 var(--arcade-display);
+}
+
+.touch-pause .match-pause-secondary [data-action='quit'] {
+  color: #ff98a6;
+}
+
+.touch-controls-panel {
+  width: 618px;
+  padding: 18px 24px;
+  border: 1px solid #657577;
+  border-radius: 8px;
+  background: #10171c;
+  color: #f5f7ed;
+  font: 530 24px/1.35 var(--arcade-display);
+}
+
+.touch-controls-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.touch-controls-panel h1 {
+  font-size: 38px;
+  font-weight: 730;
+  text-transform: none;
+}
+
+.touch-controls-panel dl > div {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #364447;
+}
+
+.touch-controls-panel dt {
+  font-weight: 710;
+}
+
+.touch-controls-panel dd {
+  color: #c0cecb;
+}
+
+.touch-controls-panel button {
+  min-height: 68px;
+  padding: 0 12px;
+  color: #bdeee8;
+  font: 650 24px/1 var(--arcade-display);
+}

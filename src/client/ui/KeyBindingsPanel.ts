@@ -9,7 +9,7 @@ import {
   type KeyAction,
   type KeyBindings,
 } from '../systems/keyBindings';
-import { createDesktopMatchDialog } from './desktopMatchMenu';
+import { createMatchDialog } from './desktopMatchMenu';
 
 const LABELS: Record<KeyAction, string> = {
   forward: 'Move forward',
@@ -38,7 +38,7 @@ const GROUPS: Record<string, KeyAction[]> = {
 const PROMPT = 'Select an action, then press a key';
 
 export class KeyBindingsPanel {
-  readonly root = createDesktopMatchDialog(
+  readonly root = createMatchDialog(
     'Key bindings',
     'desktop-key-bindings'
   );

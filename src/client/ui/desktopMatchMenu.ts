@@ -1,6 +1,6 @@
-export function createDesktopMatchDialog(title: string, name: string) {
+export function createMatchDialog(title: string, name: string) {
   const root = document.createElement('section');
-  root.className = `desktop-match-menu ${name}`;
+  root.className = `match-menu ${name}`;
   root.hidden = true;
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
@@ -21,25 +21,28 @@ export function createDesktopMatchDialog(title: string, name: string) {
   return root;
 }
 
-export function createDesktopPauseMenu(
+export function createMatchPauseMenu(
   host: HTMLElement,
   actions: {
     resume: () => void;
     restart: () => void;
     quit: () => void;
-    keys: () => void;
+    keys?: () => void;
   }
 ) {
-  const root = createDesktopMatchDialog('Paused', 'desktop-pause');
+  const root = createMatchDialog(
+    'Paused',
+    actions.keys ? 'desktop-pause' : 'touch-pause'
+  );
   root.innerHTML = `
-    <div class="desktop-pause-actions">
+    <div class="match-pause-actions">
       <h1>Paused</h1>
       <button type="button" class="primary" data-action="resume">Resume</button>
-      <div class="desktop-pause-secondary">
+      <div class="match-pause-secondary">
         <button type="button" data-action="restart">Restart</button>
         <button type="button" data-action="quit">Quit match</button>
       </div>
-      <button type="button" data-action="keys">Key bindings</button>
+      ${actions.keys ? '<button type="button" data-action="keys">Key bindings</button>' : ''}
     </div>`;
   for (const [action, callback] of Object.entries(actions)) {
     root.querySelector<HTMLButtonElement>(

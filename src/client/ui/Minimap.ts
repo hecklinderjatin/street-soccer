@@ -34,14 +34,22 @@ const BALL = PX + 2;
 export class Minimap {
   private readonly dots: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, pitch: PitchGeometry = PITCH) {
+  constructor(
+    scene: Phaser.Scene,
+    pitch: PitchGeometry = PITCH,
+    compact = false
+  ) {
     const g = scene.add.graphics();
     const goalH = pitch.goalMouth * SCALE;
     const boxW = PITCH.boxDepth * SCALE;
     const boxH = pitch.boxHeight * SCALE;
     // Frame and a translucent pitch, so the match shows through.
-    g.fillStyle(PAL.black, 0.55).fillRect(LEFT - 6, TOP - 6, W + 12, H + 12);
-    g.fillStyle(PAL.darkGreen, 0.55).fillRect(LEFT, TOP, W, H);
+    if (!compact)
+      g.fillStyle(PAL.black, 0.55).fillRect(LEFT - 6, TOP - 6, W + 12, H + 12);
+    g.fillStyle(
+      compact ? 0x16322c : PAL.darkGreen,
+      compact ? 0.9 : 0.55
+    ).fillRect(LEFT, TOP, W, H);
     g.lineStyle(2, PAL.white, 0.45);
     g.strokeRect(LEFT, TOP, W, H);
     g.lineBetween(LEFT + W / 2, TOP, LEFT + W / 2, TOP + H);
@@ -53,6 +61,14 @@ export class Minimap {
     g.fillRect(LEFT - 4, TOP + (H - goalH) / 2, 4, goalH);
     g.fillRect(LEFT + W, TOP + (H - goalH) / 2, 4, goalH);
     this.dots = scene.add.graphics();
+    if (compact) {
+      const scale = 0.7;
+      // Scale around bottom-centre, then raise the map slightly.
+      const x = (VIEW.width / 2) * (1 - scale);
+      const y = (TOP + H) * (1 - scale) - 12;
+      for (const layer of [g, this.dots])
+        layer.setPosition(x, y).setScale(scale);
+    }
   }
 
   update(state: MinimapState) {

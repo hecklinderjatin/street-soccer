@@ -1,4 +1,4 @@
-.desktop-match-menu {
+.match-menu {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -14,24 +14,24 @@
     sans-serif;
 }
 
-.desktop-match-menu[hidden] {
+.match-menu[hidden] {
   display: none;
 }
 
-.desktop-match-menu h1,
-.desktop-match-menu h2,
-.desktop-match-menu dl,
-.desktop-match-menu dd,
-.desktop-match-menu p {
+.match-menu h1,
+.match-menu h2,
+.match-menu dl,
+.match-menu dd,
+.match-menu p {
   margin: 0;
 }
 
-.desktop-match-menu h1 {
+.match-menu h1 {
   font: 650 32px/1 var(--arcade-display);
   text-transform: uppercase;
 }
 
-.desktop-match-menu button {
+.match-menu button {
   min-height: 38px;
   padding: 5px 8px;
   border: 0;
@@ -46,12 +46,12 @@
   text-underline-offset: 4px;
 }
 
-.desktop-match-menu button:focus-visible {
+.match-menu button:focus-visible {
   outline: 2px solid var(--neon-yellow);
   outline-offset: 2px;
 }
 
-.desktop-match-menu .primary {
+.match-menu .primary {
   min-height: 45px;
   padding: 6px 16px;
   background: var(--neon-yellow);
@@ -59,23 +59,23 @@
   font: 650 21px/1 var(--arcade-display);
 }
 
-.desktop-match-menu .primary:hover {
+.match-menu .primary:hover {
   background: #fffa72;
 }
 
-.desktop-pause-actions {
+.match-pause-actions {
   display: grid;
   gap: 10px;
   width: 282px;
   text-align: center;
 }
 
-.desktop-pause-actions h1 {
+.match-pause-actions h1 {
   margin-bottom: 6px;
   font-size: 27px;
 }
 
-.desktop-pause-secondary {
+.match-pause-secondary {
   display: flex;
   justify-content: space-between;
   gap: 6px;
