@@ -54,9 +54,9 @@
     "node": ">=24.0.0"
   },
   "dependencies": {
-    "@devvit/analytics": "0.15.6",
-    "@devvit/start": "0.15.6",
-    "@devvit/web": "0.15.6",
+    "@devvit/analytics": "0.15.7",
+    "@devvit/start": "0.15.7",
+    "@devvit/web": "0.15.7",
     "@hono/node-server": "2.1.11",
     "hono": "4.13.21",
     "phaser": "3.90.0",
